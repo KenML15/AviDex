@@ -180,6 +180,32 @@ class DatabaseHelper {
     return null;
   }
 
+  Future<void> establecerFotoPrincipal(
+      int avistamientoId, int especieId) async {
+    final db = await instance.database;
+    // Al duplicar o reordenar mediante fecha/id, la forma más limpia sin alterar
+    // el esquema es actualizar el registro o agregar columna es_portada.
+    // Usaremos un campo en preferencias o reasignaremos el id más alto:
+    final rows = await db.query(
+      'avistamientos',
+      where: 'id = ?',
+      whereArgs: [avistamientoId],
+    );
+    if (rows.isEmpty) return;
+
+    final data = Map<String, dynamic>.from(rows.first);
+    data.remove('id');
+
+    await db.transaction((txn) async {
+      await txn.delete(
+        'avistamientos',
+        where: 'id = ?',
+        whereArgs: [avistamientoId],
+      );
+      await txn.insert('avistamientos', data);
+    });
+  }
+
   Future<List<AvistamientoMapa>> getAvistamientosConGps() async {
     final db = await instance.database;
     final rows = await db.rawQuery('''
