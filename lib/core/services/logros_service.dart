@@ -1,150 +1,159 @@
 import 'package:flutter/material.dart';
+import '../../models/especie.dart';
 import '../../data/database/database_helper.dart';
+import 'locale_service.dart';
 
-class MedallaLogro {
+class RangoOrnitologo {
   final String id;
-  final String titulo;
-  final String descripcion;
-  final IconData icono;
+  final String nombreEs;
+  final String nombreEn;
+  final String descripcionEs;
+  final String descripcionEn;
+  final int especiesRequeridas;
   final Color color;
-  final int progresoActual;
-  final int meta;
+  final Color colorSecundario;
+  final IconData icono;
 
-  const MedallaLogro({
+  const RangoOrnitologo({
     required this.id,
-    required this.titulo,
-    required this.descripcion,
-    required this.icono,
+    required this.nombreEs,
+    required this.nombreEn,
+    required this.descripcionEs,
+    required this.descripcionEn,
+    required this.especiesRequeridas,
     required this.color,
-    required this.progresoActual,
-    required this.meta,
+    required this.colorSecundario,
+    required this.icono,
   });
 
-  bool get desbloqueada => progresoActual >= meta;
+  String get nombre => LocaleService.esIngles ? nombreEn : nombreEs;
+  String get descripcion =>
+      LocaleService.esIngles ? descripcionEn : descripcionEs;
+}
 
-  double get porcentaje =>
-      meta > 0 ? (progresoActual / meta).clamp(0.0, 1.0) : 0.0;
+class ResultadoRangos {
+  final int capturadas;
+  final int totalEspecies;
+  final RangoOrnitologo rangoActual;
+  final RangoOrnitologo? siguienteRango;
+  final List<RangoOrnitologo> todosLosRangos;
+
+  const ResultadoRangos({
+    required this.capturadas,
+    required this.totalEspecies,
+    required this.rangoActual,
+    required this.siguienteRango,
+    required this.todosLosRangos,
+  });
 }
 
 class LogrosService {
-  static Future<List<MedallaLogro>> evaluarMedallas() async {
-    final especies = await DatabaseHelper.instance.getAllEspecies();
-    final desbloqueadas = especies.where((e) => e.desbloqueada).toList();
+  static const List<RangoOrnitologo> rangos = [
+    RangoOrnitologo(
+      id: 'hierro',
+      nombreEs: 'Rango Hierro',
+      nombreEn: 'Iron Rank',
+      descripcionEs: 'Observador principiante: registra tu primera especie.',
+      descripcionEn: 'Beginner watcher: log your first bird species.',
+      especiesRequeridas: 1,
+      color: Color(0xFF78909C),
+      colorSecundario: Color(0xFF455A64),
+      icono: Icons.shield_outlined,
+    ),
+    RangoOrnitologo(
+      id: 'bronce',
+      nombreEs: 'Rango Bronce',
+      nombreEn: 'Bronze Rank',
+      descripcionEs: 'Explorador de senderos: captura 5 especies distintas.',
+      descripcionEn: 'Trail explorer: capture 5 distinct species.',
+      especiesRequeridas: 5,
+      color: Color(0xFFCD7F32),
+      colorSecundario: Color(0xFF8D5524),
+      icono: Icons.shield_rounded,
+    ),
+    RangoOrnitologo(
+      id: 'plata',
+      nombreEs: 'Rango Plata',
+      nombreEn: 'Silver Rank',
+      descripcionEs: 'Rastreador de bosque: captura 15 especies distintas.',
+      descripcionEn: 'Forest tracker: capture 15 distinct species.',
+      especiesRequeridas: 15,
+      color: Color(0xFFB0BEC5),
+      colorSecundario: Color(0xFF607D8B),
+      icono: Icons.workspace_premium_outlined,
+    ),
+    RangoOrnitologo(
+      id: 'oro',
+      nombreEs: 'Rango Oro',
+      nombreEn: 'Gold Rank',
+      descripcionEs: 'Fotógrafo de campo: captura 30 especies distintas.',
+      descripcionEn: 'Field photographer: capture 30 distinct species.',
+      especiesRequeridas: 30,
+      color: Color(0xFFFFB300),
+      colorSecundario: Color(0xFFFF6F00),
+      icono: Icons.workspace_premium_rounded,
+    ),
+    RangoOrnitologo(
+      id: 'platino',
+      nombreEs: 'Rango Platino',
+      nombreEn: 'Platinum Rank',
+      descripcionEs: 'Especialista aviar: captura 50 especies distintas.',
+      descripcionEn: 'Avian specialist: capture 50 distinct species.',
+      especiesRequeridas: 50,
+      color: Color(0xFF26C6DA),
+      colorSecundario: Color(0xFF00838F),
+      icono: Icons.military_tech_rounded,
+    ),
+    RangoOrnitologo(
+      id: 'diamante',
+      nombreEs: 'Rango Diamante',
+      nombreEn: 'Diamond Rank',
+      descripcionEs: 'Naturalista de élite: captura 80 especies distintas.',
+      descripcionEn: 'Elite naturalist: capture 80 distinct species.',
+      especiesRequeridas: 80,
+      color: Color(0xFF42A5F5),
+      colorSecundario: Color(0xFF1565C0),
+      icono: Icons.diamond_rounded,
+    ),
+    RangoOrnitologo(
+      id: 'maestro',
+      nombreEs: 'Maestro Ornitólogo',
+      nombreEn: 'Master Ornithologist',
+      descripcionEs: 'Leyenda de Costa Rica: captura 120 o más especies.',
+      descripcionEn: 'Costa Rica legend: capture 120 or more species.',
+      especiesRequeridas: 120,
+      color: Color(0xFFAB47BC),
+      colorSecundario: Color(0xFF6A1B9A),
+      icono: Icons.emoji_events_rounded,
+    ),
+  ];
 
-    final todosLosAvistamientos = [];
-    for (final esp in desbloqueadas) {
-      if (esp.id != null) {
-        final lista =
-            await DatabaseHelper.instance.getAvistamientosPorEspecie(esp.id!);
-        todosLosAvistamientos.addAll(lista);
+  static Future<ResultadoRangos> evaluarProgreso() async {
+    final List<Especie> especies = await DatabaseHelper.instance.getAllEspecies();
+    final int capturadas = especies.where((e) => e.desbloqueada).length;
+
+    RangoOrnitologo actual = rangos.first;
+    RangoOrnitologo? siguiente;
+
+    for (int i = 0; i < rangos.length; i++) {
+      if (capturadas >= rangos[i].especiesRequeridas) {
+        actual = rangos[i];
+        siguiente = (i + 1 < rangos.length) ? rangos[i + 1] : null;
+      } else {
+        if (capturadas < rangos.first.especiesRequeridas) {
+          actual = rangos.first;
+          siguiente = rangos.first;
+        }
+        break;
       }
     }
 
-    // 1. Primer Avistamiento
-    final int totalEspeciesCapturadas = desbloqueadas.length;
-
-    // 2. Total de fotografías tomadas
-    final int totalFotos = todosLosAvistamientos.length;
-
-    // 3. Especies Raras o Legendarias
-    final int rarasOLegendarias = desbloqueadas
-        .where((e) => e.rareza == 'Rara' || e.rareza == 'Legendaria')
-        .length;
-
-    // 4. Primera Legendaria
-    final int legendarias =
-        desbloqueadas.where((e) => e.rareza == 'Legendaria').length;
-
-    // 5. Especialista en Colibríes (Trochilidae)
-    final int colibries = desbloqueadas
-        .where((e) => e.familia.toLowerCase() == 'trochilidae')
-        .length;
-
-    // 6. Explorador con GPS
-    final int conGps = todosLosAvistamientos
-        .where((a) => a.latitud != null && a.longitud != null)
-        .length;
-
-    // 7. Diversidad de Familias
-    final int familiasDistintas =
-        desbloqueadas.map((e) => e.familia.toLowerCase()).toSet().length;
-
-    // 8. Maestro Ornitólogo
-    final int metaMaestro = especies.length >= 15 ? 15 : especies.length;
-
-    return [
-      MedallaLogro(
-        id: 'primer_disparo',
-        titulo: 'Primer Disparo',
-        descripcion: 'Fotografía y desbloquea tu primera especie en Avidex.',
-        icono: Icons.camera_alt_rounded,
-        color: const Color(0xFF2E7D32),
-        progresoActual: totalEspeciesCapturadas,
-        meta: 1,
-      ),
-      MedallaLogro(
-        id: 'explorador_gps',
-        titulo: 'Cartógrafo de Campo',
-        descripcion: 'Registra 3 fotografías con coordenadas GPS activas.',
-        icono: Icons.explore_rounded,
-        color: const Color(0xFF0277BD),
-        progresoActual: conGps,
-        meta: 3,
-      ),
-      MedallaLogro(
-        id: 'cazador_rarezas',
-        titulo: 'Ojo Clínico',
-        descripcion: 'Captura 2 especies clasificadas como Rara o Legendaria.',
-        icono: Icons.auto_awesome_rounded,
-        color: const Color(0xFF8E24AA),
-        progresoActual: rarasOLegendarias,
-        meta: 2,
-      ),
-      MedallaLogro(
-        id: 'leyenda_bosque',
-        titulo: 'Leyenda del Bosque',
-        descripcion: 'Logra fotografiar una especie Legendaria.',
-        icono: Icons.workspace_premium_rounded,
-        color: const Color(0xFFFFB300),
-        progresoActual: legendarias,
-        meta: 1,
-      ),
-      MedallaLogro(
-        id: 'taxonomo',
-        titulo: 'Taxónomo Naturalista',
-        descripcion: 'Fotografía aves de al menos 5 familias distintas.',
-        icono: Icons.account_tree_rounded,
-        color: const Color(0xFF00838F),
-        progresoActual: familiasDistintas,
-        meta: 5,
-      ),
-      MedallaLogro(
-        id: 'reflejos_colibri',
-        titulo: 'Reflejos de Colibrí',
-        descripcion: 'Captura 2 especies de la familia Trochilidae.',
-        icono: Icons.bolt_rounded,
-        color: const Color(0xFFD81B60),
-        progresoActual: colibries,
-        meta: 2,
-      ),
-      MedallaLogro(
-        id: 'bitacora_activa',
-        titulo: 'Bitácora Incansable',
-        descripcion: 'Acumula 10 fotografías registradas en tu colección.',
-        icono: Icons.photo_library_rounded,
-        color: const Color(0xFFEF6C00),
-        progresoActual: totalFotos,
-        meta: 10,
-      ),
-      MedallaLogro(
-        id: 'maestro_avidex',
-        titulo: 'Maestro Avidex',
-        descripcion: 'Desbloquea $metaMaestro especies distintas en el catálogo.',
-        icono: Icons.emoji_events_rounded,
-        color: const Color(0xFFC62828),
-        progresoActual: totalEspeciesCapturadas,
-        meta: metaMaestro > 0 ? metaMaestro : 1,
-      ),
-    ];
+    return ResultadoRangos(
+      capturadas: capturadas,
+      totalEspecies: especies.length,
+      rangoActual: actual,
+      siguienteRango: siguiente,
+      todosLosRangos: rangos,
+    );
   }
 }

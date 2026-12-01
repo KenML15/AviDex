@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/services/logros_service.dart';
+import '../core/services/locale_service.dart';
 import '../core/theme/app_theme.dart';
 
 class MedalleroScreen extends StatefulWidget {
@@ -10,332 +11,286 @@ class MedalleroScreen extends StatefulWidget {
 }
 
 class _MedalleroScreenState extends State<MedalleroScreen> {
-  var _medallas = <MedallaLogro>[];
+  ResultadoRangos? _datos;
   bool _cargando = true;
 
   @override
   void initState() {
     super.initState();
-    _cargarMedallas();
+    _cargarRangos();
   }
 
-  Future<void> _cargarMedallas() async {
-    final lista = await LogrosService.evaluarMedallas();
-    setState(() {
-      _medallas = lista;
-      _cargando = false;
-    });
-  }
-
-  void _mostrarDetalleMedalla(MedallaLogro medalla) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 84,
-              height: 84,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: medalla.desbloqueada
-                    ? LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          medalla.color.withValues(alpha: 0.7),
-                          medalla.color,
-                        ],
-                      )
-                    : null,
-                color: medalla.desbloqueada ? null : Colors.grey.shade300,
-                boxShadow: medalla.desbloqueada
-                    ? [
-                        BoxShadow(
-                          color: medalla.color.withValues(alpha: 0.4),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Icon(
-                medalla.icono,
-                size: 42,
-                color: medalla.desbloqueada ? Colors.white : Colors.grey,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              medalla.titulo,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              medalla.descripcion,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey.shade700,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: medalla.desbloqueada
-                    ? medalla.color.withValues(alpha: 0.15)
-                    : Colors.grey.shade200,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                medalla.desbloqueada
-                    ? '¡MEDALLA OBTENIDA!'
-                    : 'Progreso: ${medalla.progresoActual} / ${medalla.meta}',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
-                  color: medalla.desbloqueada
-                      ? medalla.color
-                      : Colors.grey.shade700,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _cargarRangos() async {
+    final resultado = await LogrosService.evaluarProgreso();
+    if (mounted) {
+      setState(() {
+        _datos = resultado;
+        _cargando = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final int obtenidas = _medallas.where((m) => m.desbloqueada).length;
-    final int total = _medallas.length;
+    final esOscuro = AppTheme.isDark(context);
+    final esIngles = LocaleService.esIngles;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Medallero de Campo'),
+        title: Text(esIngles ? 'Field Rank & Badges' : 'Rango de Campo'),
       ),
-      body: _cargando
+      body: _cargando || _datos == null
           ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                // Estuche superior de resumen
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [AppTheme.pokedexRed, AppTheme.pokedexDarkRed],
-                    ),
-                    borderRadius: BorderRadius.vertical(
-                      bottom: Radius.circular(24),
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildTarjetaRangoActual(context, _datos!),
+                  const SizedBox(height: 22),
+                  Text(
+                    esIngles
+                        ? 'Rank Progression Ladder'
+                        : 'Escalera de Rangos',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.primaryText(context),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.emoji_events_rounded,
-                          color: Color(0xFFFFD740),
-                          size: 34,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'ESTUCHE DE INSIGNIAS',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.1,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '$obtenidas de $total medallas obtenidas',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                  const SizedBox(height: 12),
+                  ..._datos!.todosLosRangos.map((rango) {
+                    final desbloqueado =
+                        _datos!.capturadas >= rango.especiesRequeridas;
+                    final esElActual = desbloqueado &&
+                        _datos!.rangoActual.id == rango.id;
 
-                // Cuadrícula de medallas
-                Expanded(
-                  child: GridView.builder(
-                    padding: const EdgeInsets.all(16),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      childAspectRatio: 0.86,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                    ),
-                    itemCount: _medallas.length,
-                    itemBuilder: (context, index) {
-                      final medalla = _medallas[index];
-                      return _buildTarjetaMedalla(medalla);
-                    },
-                  ),
-                ),
-              ],
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.cardColor(context),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: esElActual
+                              ? rango.color
+                              : (desbloqueado
+                                  ? rango.color.withValues(alpha: 0.45)
+                                  : (esOscuro
+                                      ? Colors.white10
+                                      : Colors.grey.shade300)),
+                          width: esElActual ? 2.0 : 1.2,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 50,
+                            height: 50,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: desbloqueado
+                                  ? LinearGradient(
+                                      colors: [
+                                        rango.color,
+                                        rango.colorSecundario
+                                      ],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    )
+                                  : null,
+                              color: desbloqueado
+                                  ? null
+                                  : AppTheme.elevatedColor(context),
+                            ),
+                            child: Icon(
+                              rango.icono,
+                              color: desbloqueado
+                                  ? Colors.white
+                                  : AppTheme.secondaryText(context),
+                              size: 26,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      rango.nombre,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 15,
+                                        color: desbloqueado
+                                            ? AppTheme.primaryText(context)
+                                            : AppTheme.secondaryText(context),
+                                      ),
+                                    ),
+                                    if (esElActual) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 7, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: rango.color
+                                              .withValues(alpha: 0.2),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          esIngles ? 'CURRENT' : 'ACTUAL',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w900,
+                                            color: rango.color,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  rango.descripcion,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.secondaryText(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            children: [
+                              Icon(
+                                desbloqueado
+                                    ? Icons.check_circle_rounded
+                                    : Icons.lock_outline_rounded,
+                                color: desbloqueado
+                                    ? rango.color
+                                    : AppTheme.secondaryText(context),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${rango.especiesRequeridas}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11,
+                                  color: AppTheme.secondaryText(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ),
             ),
     );
   }
 
-  Widget _buildTarjetaMedalla(MedallaLogro medalla) {
-    final bool activa = medalla.desbloqueada;
+  Widget _buildTarjetaRangoActual(
+      BuildContext context, ResultadoRangos datos) {
+    final esIngles = LocaleService.esIngles;
+    final tieneAlMenosUno =
+        datos.capturadas >= datos.todosLosRangos.first.especiesRequeridas;
+    final rango = datos.rangoActual;
+    final siguiente = datos.siguienteRango;
 
-    return GestureDetector(
-      onTap: () => _mostrarDetalleMedalla(medalla),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: activa ? Colors.white : const Color(0xFF222B32),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: activa
-                ? medalla.color.withValues(alpha: 0.7)
-                : Colors.white12,
-            width: activa ? 2 : 1,
+    double progresoSiguiente = 1.0;
+    String textoMeta = esIngles
+        ? 'Maximum rank achieved!'
+        : '¡Rango máximo alcanzado!';
+
+    if (siguiente != null) {
+      final base = tieneAlMenosUno ? rango.especiesRequeridas : 0;
+      final meta = siguiente.especiesRequeridas;
+      progresoSiguiente =
+          ((datos.capturadas - base) / (meta - base)).clamp(0.0, 1.0);
+      final faltan = meta - datos.capturadas;
+      textoMeta = esIngles
+          ? '$faltan more species to reach ${siguiente.nombre}'
+          : 'Faltan $faltan especies para ${siguiente.nombre}';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: tieneAlMenosUno
+              ? [rango.color, rango.colorSecundario]
+              : [const Color(0xFF37474F), const Color(0xFF263238)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: rango.color.withValues(alpha: 0.3),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: activa
-                  ? medalla.color.withValues(alpha: 0.18)
-                  : Colors.black.withValues(alpha: 0.15),
-              blurRadius: 12,
-              offset: const Offset(0, 6),
+        ],
+      ),
+      child: Column(
+        children: [
+          CircleAvatar(
+            radius: 34,
+            backgroundColor: Colors.white.withValues(alpha: 0.2),
+            child: Icon(
+              tieneAlMenosUno ? rango.icono : Icons.explore_outlined,
+              size: 38,
+              color: Colors.white,
             ),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Emblema circular metálico
-            Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: activa
-                    ? LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          medalla.color.withValues(alpha: 0.65),
-                          medalla.color,
-                        ],
-                      )
-                    : null,
-                color: activa ? null : Colors.white10,
-                border: Border.all(
-                  color: activa ? Colors.white : Colors.white24,
-                  width: 2.5,
-                ),
-                boxShadow: activa
-                    ? [
-                        BoxShadow(
-                          color: medalla.color.withValues(alpha: 0.4),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Icon(
-                medalla.icono,
-                size: 34,
-                color: activa ? Colors.white : Colors.white24,
-              ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            tieneAlMenosUno
+                ? rango.nombre.toUpperCase()
+                : (esIngles ? 'UNRANKED WATCHER' : 'SIN RANGO AÚN'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.8,
             ),
-            const SizedBox(height: 12),
-            Text(
-              medalla.titulo,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 13.5,
-                color: activa ? AppTheme.darkSlate : Colors.white70,
-              ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            esIngles
+                ? '${datos.capturadas} species captured'
+                : '${datos.capturadas} especies capturadas',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.9),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(height: 8),
-            if (activa)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                decoration: BoxDecoration(
-                  color: medalla.color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  'DESBLOQUEADA',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                    color: medalla.color,
-                    letterSpacing: 0.4,
-                  ),
-                ),
-              )
-            else
-              Column(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: medalla.porcentaje,
-                      minHeight: 6,
-                      backgroundColor: Colors.white12,
-                      valueColor: AlwaysStoppedAnimation<Color>(medalla.color),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${medalla.progresoActual} / ${medalla.meta}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white54,
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              value: progresoSiguiente,
+              minHeight: 9,
+              backgroundColor: Colors.black26,
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            textoMeta,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

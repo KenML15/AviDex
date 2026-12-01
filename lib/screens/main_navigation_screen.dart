@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
+import '../core/services/locale_service.dart';
 import 'home_screen.dart';
 import 'mapa_screen.dart';
 import 'medallero_screen.dart';
@@ -51,22 +52,22 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             NavigationDestination(
               icon: const Icon(Icons.catching_pokemon_outlined),
               selectedIcon: Icon(Icons.catching_pokemon, color: accentColor),
-              label: 'Avidex',
+              label: LocaleService.t('tab_avidex'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.explore_outlined),
               selectedIcon: Icon(Icons.explore_rounded, color: accentColor),
-              label: 'Mapa',
+              label: LocaleService.t('tab_mapa'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.emoji_events_outlined),
               selectedIcon: Icon(Icons.emoji_events_rounded, color: accentColor),
-              label: 'Medallero',
+              label: LocaleService.t('tab_medallero'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.bar_chart_outlined),
               selectedIcon: Icon(Icons.bar_chart_rounded, color: accentColor),
-              label: 'Equipo',
+              label: LocaleService.t('tab_equipo'),
             ),
           ],
         ),
