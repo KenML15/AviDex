@@ -109,6 +109,7 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final esOscuro = AppTheme.isDark(context);
     final familiasOrdenadas = _totalPorFamilia.keys.toList()..sort();
 
     return Scaffold(
@@ -122,17 +123,20 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Resumen numérico superior
                   Row(
                     children: [
                       _buildKpiCard(
+                        context,
                         'Especies',
                         '$_capturadas / $_totalEspecies',
                         Icons.flutter_dash,
-                        AppTheme.forestGreen,
+                        esOscuro
+                            ? AppTheme.emeraldAccent
+                            : AppTheme.forestGreen,
                       ),
                       const SizedBox(width: 12),
                       _buildKpiCard(
+                        context,
                         'Capturas',
                         '$_totalFotos fotos',
                         Icons.camera_alt_rounded,
@@ -142,31 +146,36 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
                   ),
                   const SizedBox(height: 22),
 
-                  // Sección de Equipo y Parámetros EXIF
-                  const Text(
+                  Text(
                     'Equipo y Óptica Más Usada',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.darkSlate,
+                      color: AppTheme.primaryText(context),
                     ),
                   ),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: AppTheme.darkSlate,
+                      color: esOscuro
+                          ? AppTheme.cardColor(context)
+                          : AppTheme.darkSlate,
                       borderRadius: BorderRadius.circular(20),
+                      border: esOscuro
+                          ? Border.all(color: Colors.white10)
+                          : null,
                     ),
                     child: Column(
                       children: [
-                        _buildEquipoRow(
-                            Icons.photo_camera, 'Cámara principal', _camaraFavorita),
+                        _buildEquipoRow(Icons.photo_camera,
+                            'Cámara principal', _camaraFavorita),
+                        const Divider(color: Colors.white12, height: 20),
+                        _buildEquipoRow(Icons.straighten,
+                            'Distancia focal', _focalFavorita),
                         const Divider(color: Colors.white12, height: 20),
                         _buildEquipoRow(
-                            Icons.straighten, 'Distancia focal', _focalFavorita),
-                        const Divider(color: Colors.white12, height: 20),
-                        _buildEquipoRow(Icons.iso, 'Sensibilidad ISO', _isoFavorito),
+                            Icons.iso, 'Sensibilidad ISO', _isoFavorito),
                         const Divider(color: Colors.white12, height: 20),
                         _buildEquipoRow(
                             Icons.location_on, 'Locación top', _lugarTop),
@@ -175,13 +184,12 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
                   ),
                   const SizedBox(height: 22),
 
-                  // Desglose por Rareza
-                  const Text(
+                  Text(
                     'Colección por Rareza',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.darkSlate,
+                      color: AppTheme.primaryText(context),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -198,7 +206,7 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppTheme.cardColor(context),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                               color: color.withValues(alpha: 0.5), width: 1.5),
@@ -233,21 +241,23 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
                   ),
                   const SizedBox(height: 22),
 
-                  // Progreso por Familias Taxonómicas
-                  const Text(
+                  Text(
                     'Avance por Familia Taxonómica',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.darkSlate,
+                      color: AppTheme.primaryText(context),
                     ),
                   ),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppTheme.cardColor(context),
                       borderRadius: BorderRadius.circular(20),
+                      border: esOscuro
+                          ? Border.all(color: Colors.white10)
+                          : null,
                     ),
                     child: Column(
                       children: familiasOrdenadas.map((familia) {
@@ -266,9 +276,10 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
                                 children: [
                                   Text(
                                     familia,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13,
+                                      color: AppTheme.primaryText(context),
                                     ),
                                   ),
                                   Text(
@@ -277,8 +288,8 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
                                       fontWeight: FontWeight.w800,
                                       fontSize: 12,
                                       color: capFam > 0
-                                          ? AppTheme.forestGreen
-                                          : Colors.grey,
+                                          ? AppTheme.emeraldAccent
+                                          : AppTheme.secondaryText(context),
                                     ),
                                   ),
                                 ],
@@ -289,7 +300,9 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
                                 child: LinearProgressIndicator(
                                   value: progreso,
                                   minHeight: 7,
-                                  backgroundColor: Colors.grey.shade200,
+                                  backgroundColor: esOscuro
+                                      ? Colors.white10
+                                      : Colors.grey.shade200,
                                   valueColor:
                                       const AlwaysStoppedAnimation<Color>(
                                     AppTheme.emeraldAccent,
@@ -309,17 +322,20 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
     );
   }
 
-  Widget _buildKpiCard(
-      String titulo, String valor, IconData icono, Color color) {
+  Widget _buildKpiCard(BuildContext context, String titulo, String valor,
+      IconData icono, Color color) {
+    final esOscuro = AppTheme.isDark(context);
+
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.cardColor(context),
           borderRadius: BorderRadius.circular(18),
+          border: esOscuro ? Border.all(color: Colors.white10) : null,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
+              color: Colors.black.withValues(alpha: esOscuro ? 0.25 : 0.05),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -328,7 +344,7 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
         child: Row(
           children: [
             CircleAvatar(
-              backgroundColor: color.withValues(alpha: 0.14),
+              backgroundColor: color.withValues(alpha: 0.16),
               child: Icon(icono, color: color),
             ),
             const SizedBox(width: 12),
@@ -340,16 +356,16 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
                     titulo,
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.grey.shade600,
+                      color: AppTheme.secondaryText(context),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   Text(
                     valor,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
-                      color: AppTheme.darkSlate,
+                      color: AppTheme.primaryText(context),
                     ),
                   ),
                 ],

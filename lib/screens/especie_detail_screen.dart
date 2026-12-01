@@ -4,9 +4,9 @@ import '../models/especie.dart';
 import '../models/avistamiento.dart';
 import '../data/database/database_helper.dart';
 import '../core/theme/app_theme.dart';
+import '../widgets/desbloqueo_dialog.dart';
 import 'add_foto_screen.dart';
 import 'foto_viewer_screen.dart';
-import '../widgets/desbloqueo_dialog.dart';
 
 class EspecieDetailScreen extends StatefulWidget {
   final Especie especie;
@@ -18,10 +18,10 @@ class EspecieDetailScreen extends StatefulWidget {
 }
 
 class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
-  late String _rarezaActual;
-  var _avistamientos = <Avistamiento>[];
+  List<Avistamiento> _avistamientos = [];
   bool _cargando = true;
   bool _huboCambios = false;
+  late String _rarezaActual;
 
   @override
   void initState() {
@@ -31,7 +31,7 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
   }
 
   Future<void> _cargarAvistamientos() async {
-    setState(() => _cargando = true);
+    if (widget.especie.id == null) return;
     final lista = await DatabaseHelper.instance
         .getAvistamientosPorEspecie(widget.especie.id!);
     setState(() {
@@ -40,96 +40,44 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
     });
   }
 
-  void _mostrarSelectorRareza() {
-    const niveles = ['Común', 'Poco Común', 'Rara', 'Legendaria'];
-
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Calificar Rareza de la Especie',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 14),
-            ...niveles.map((nivel) {
-              final color = Especie.colorPorRareza(nivel);
-              final estrellas = Especie.estrellasPorRareza(nivel);
-              final seleccionada = _rarezaActual == nivel;
-
-              return ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                tileColor:
-                    seleccionada ? color.withValues(alpha: 0.12) : null,
-                leading: CircleAvatar(
-                  backgroundColor: color,
-                  child: const Icon(Icons.star_rounded, color: Colors.white),
-                ),
-                title: Text(
-                  nivel,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: color,
-                  ),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(
-                    estrellas,
-                    (_) => Icon(Icons.star_rounded, color: color, size: 20),
-                  ),
-                ),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  if (widget.especie.id != null) {
-                    await DatabaseHelper.instance
-                        .actualizarRarezaEspecie(widget.especie.id!, nivel);
-                    setState(() {
-                      _rarezaActual = nivel;
-                      _huboCambios = true;
-                    });
-                  }
-                },
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _irAAgregarFoto() async {
-  final estabaBloqueada = _avistamientos.isEmpty;
-
-  final resultado = await Navigator.push<bool>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => AddFotoScreen(especie: widget.especie),
-    ),
-  );
-
-  if (resultado == true) {
-    _huboCambios = true;
-    await _cargarAvistamientos();
-
-    if (estabaBloqueada && _avistamientos.isNotEmpty && mounted) {
-      await DesbloqueoDialog.mostrar(
-        context,
-        especie: widget.especie.copyWith(rareza: _rarezaActual),
-        rutaFoto: _avistamientos.first.rutaFotoLocal,
+  Future<void> _cambiarRareza(String nuevaRareza) async {
+    if (widget.especie.id == null || nuevaRareza == _rarezaActual) return;
+    await DatabaseHelper.instance
+        .actualizarRarezaEspecie(widget.especie.id!, nuevaRareza);
+    setState(() {
+      _rarezaActual = nuevaRareza;
+      _huboCambios = true;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Rareza actualizada a $nuevaRareza')),
       );
     }
   }
-}
+
+  Future<void> _irAAgregarFoto() async {
+    final estabaBloqueada = _avistamientos.isEmpty;
+
+    final resultado = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddFotoScreen(especie: widget.especie),
+      ),
+    );
+
+    if (resultado == true) {
+      _huboCambios = true;
+      await _cargarAvistamientos();
+
+      if (estabaBloqueada && _avistamientos.isNotEmpty && mounted) {
+        await DesbloqueoDialog.mostrar(
+          context,
+          especie: widget.especie.copyWith(rareza: _rarezaActual),
+          rutaFoto: _avistamientos.first.rutaFotoLocal,
+        );
+      }
+    }
+  }
 
   void _abrirVisor(Avistamiento item) {
     Navigator.push(
@@ -137,7 +85,7 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
       MaterialPageRoute(
         builder: (_) => FotoViewerScreen(
           avistamiento: item,
-          especie: widget.especie,
+          especie: widget.especie.copyWith(rareza: _rarezaActual),
         ),
       ),
     );
@@ -147,10 +95,9 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Eliminar fotografía'),
-        content: const Text(
-          '¿Seguro que deseas eliminar este avistamiento? Si es la única foto, la especie volverá a bloquearse.',
-        ),
+        title: const Text('Eliminar captura'),
+        content:
+            const Text('¿Seguro que deseas borrar esta foto de tu colección?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -165,26 +112,24 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
       ),
     );
 
-    if (confirmar == true && item.id != null) {
+    if (confirmar == true && item.id != null && widget.especie.id != null) {
       await DatabaseHelper.instance
           .eliminarAvistamiento(item.id!, widget.especie.id!);
-
       final archivo = File(item.rutaFotoLocal);
       if (await archivo.exists()) {
         await archivo.delete();
       }
-
       _huboCambios = true;
-      await _cargarAvistamientos();
+      _cargarAvistamientos();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final fotoPrincipal =
-        _avistamientos.isNotEmpty ? _avistamientos.first : null;
-    final colorRareza = Especie.colorPorRareza(_rarezaActual);
-    final estrellas = Especie.estrellasPorRareza(_rarezaActual);
+    final esOscuro = AppTheme.isDark(context);
+    final bool desbloqueada = _avistamientos.isNotEmpty;
+    final Color colorRareza = Especie.colorPorRareza(_rarezaActual);
+    final int estrellas = Especie.estrellasPorRareza(_rarezaActual);
 
     return PopScope(
       canPop: false,
@@ -194,289 +139,281 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
         }
       },
       child: Scaffold(
+        appBar: AppBar(
+          title: Text('#${widget.especie.numeroCatalogo}'),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => Navigator.pop(context, _huboCambios),
+          ),
+        ),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _irAAgregarFoto,
-          backgroundColor: AppTheme.forestGreen,
-          foregroundColor: Colors.white,
-          elevation: 6,
+          backgroundColor:
+              esOscuro ? AppTheme.emeraldAccent : AppTheme.pokedexRed,
+          foregroundColor: esOscuro ? const Color(0xFF0B0F12) : Colors.white,
           icon: const Icon(Icons.add_a_photo_rounded),
-          label: const Text(
-            'Registrar Captura',
-            style: TextStyle(fontWeight: FontWeight.bold),
+          label: Text(
+            desbloqueada ? 'Añadir otra foto' : 'Registrar Avistamiento',
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         ),
         body: _cargando
             ? const Center(child: CircularProgressIndicator())
-            : CustomScrollView(
-                slivers: [
-                  SliverAppBar(
-                    expandedHeight: 310,
-                    pinned: true,
-                    backgroundColor: AppTheme.darkSlate,
-                    flexibleSpace: FlexibleSpaceBar(
-                      title: Text(
-                        widget.especie.nombreComun,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          shadows: [
-                            Shadow(color: Colors.black87, blurRadius: 8),
-                          ],
+            : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 95),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Tarjeta Principal de Ficha Taxonómica
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: AppTheme.cardColor(context),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: colorRareza.withValues(alpha: 0.5),
+                          width: 1.5,
                         ),
-                      ),
-                      background: GestureDetector(
-                        onTap: fotoPrincipal != null
-                            ? () => _abrirVisor(fotoPrincipal)
-                            : null,
-                        child: Hero(
-                          tag: 'ave_${widget.especie.id}',
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (fotoPrincipal != null &&
-                                  File(fotoPrincipal.rutaFotoLocal)
-                                      .existsSync())
-                                Image.file(
-                                  File(fotoPrincipal.rutaFotoLocal),
-                                  fit: BoxFit.cover,
-                                )
-                              else
-                                Container(
-                                  color: AppTheme.darkSlate,
-                                  child: const Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.flutter_dash,
-                                          size: 90, color: Colors.white24),
-                                      SizedBox(height: 8),
-                                      Text(
-                                        'ESPECIE SIN FOTOGRAFIAR',
-                                        style: TextStyle(
-                                          color: Colors.white54,
-                                          letterSpacing: 1.2,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              Container(
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.black38,
-                                      Colors.transparent,
-                                      Colors.black87,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              // Insignia de Rareza interactiva arriba a la derecha
-                              Positioned(
-                                top: 48,
-                                right: 16,
-                                child: GestureDetector(
-                                  onTap: _mostrarSelectorRareza,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: colorRareza,
-                                      borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(
-                                          color: Colors.white, width: 1.5),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          color: Colors.black45,
-                                          blurRadius: 6,
-                                        ),
-                                      ],
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          _rarezaActual.toUpperCase(),
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 11,
-                                            letterSpacing: 0.5,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        ...List.generate(
-                                          estrellas,
-                                          (_) => const Icon(
-                                            Icons.star_rounded,
-                                            color: Colors.white,
-                                            size: 14,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 2),
-                                        const Icon(
-                                          Icons.edit,
-                                          color: Colors.white70,
-                                          size: 12,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black
+                                .withValues(alpha: esOscuro ? 0.25 : 0.05),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
                           ),
-                        ),
+                        ],
                       ),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 100),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.05),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        widget.especie.nombreCientifico,
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontStyle: FontStyle.italic,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.forestGreen,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.forestGreen
-                                            .withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        widget.especie.familia,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppTheme.forestGreen,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.terrain_rounded,
-                                        size: 18, color: Colors.grey),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        widget.especie.habitat,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: Colors.grey.shade700,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const Divider(height: 24),
-                                Text(
-                                  widget.especie.descripcion,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    height: 1.55,
-                                    color: AppTheme.darkSlate,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 24),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
-                                'Bitácora Fotográfica',
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.darkSlate,
-                                ),
-                              ),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 10, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.darkSlate,
-                                  borderRadius: BorderRadius.circular(12),
+                                  color: colorRareza.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: Text(
-                                  '${_avistamientos.length} fotos',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _rarezaActual.toUpperCase(),
+                                      style: TextStyle(
+                                        color: colorRareza,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    ...List.generate(
+                                      estrellas,
+                                      (_) => Icon(
+                                        Icons.star_rounded,
+                                        size: 14,
+                                        color: colorRareza,
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                              ),
+                              DropdownButton<String>(
+                                value: _rarezaActual,
+                                underline: const SizedBox.shrink(),
+                                dropdownColor: AppTheme.cardColor(context),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.primaryText(context),
+                                ),
+                                items: const [
+                                  'Común',
+                                  'Poco Común',
+                                  'Rara',
+                                  'Legendaria',
+                                ]
+                                    .map(
+                                      (r) => DropdownMenuItem(
+                                        value: r,
+                                        child: Text(r),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (val) {
+                                  if (val != null) _cambiarRareza(val);
+                                },
                               ),
                             ],
                           ),
+                          const SizedBox(height: 8),
+                          Text(
+                            widget.especie.nombreComun,
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                              color: AppTheme.primaryText(context),
+                            ),
+                          ),
+                          Text(
+                            widget.especie.nombreCientifico,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontStyle: FontStyle.italic,
+                              fontWeight: FontWeight.w600,
+                              color: esOscuro
+                                  ? AppTheme.emeraldAccent
+                                  : AppTheme.forestGreen,
+                            ),
+                          ),
                           const SizedBox(height: 14),
-                          if (_avistamientos.isEmpty)
-                            Container(
-                              padding: const EdgeInsets.all(24),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: Colors.grey.shade200),
-                              ),
-                              child: const Center(
-                                child: Text(
-                                  'Toca "Registrar Captura" para añadir tu primera fotografía de esta especie.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: Colors.grey),
-                                ),
-                              ),
-                            )
-                          else
-                            ..._avistamientos.map(_buildTarjetaAvistamiento),
+                          Divider(
+                            color: esOscuro
+                                ? Colors.white10
+                                : Colors.grey.shade200,
+                          ),
+                          const SizedBox(height: 10),
+                          _buildInfoRow(
+                            context,
+                            Icons.category_rounded,
+                            'Familia',
+                            widget.especie.familia,
+                          ),
+                          const SizedBox(height: 8),
+                          _buildInfoRow(
+                            context,
+                            Icons.forest_rounded,
+                            'Hábitat',
+                            widget.especie.habitat,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            widget.especie.descripcion,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.45,
+                              color: AppTheme.secondaryText(context),
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 22),
+
+                    Text(
+                      'Registro Fotográfico (${_avistamientos.length})',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.primaryText(context),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    if (_avistamientos.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(28),
+                        decoration: BoxDecoration(
+                          color: AppTheme.cardColor(context),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: esOscuro
+                                ? Colors.white10
+                                : Colors.grey.shade300,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.photo_camera_back_rounded,
+                              size: 46,
+                              color: AppTheme.secondaryText(context),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Especie aún sin capturar',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                                color: AppTheme.primaryText(context),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Toca el botón inferior para registrar tu primera fotografía y desbloquear esta ficha.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppTheme.secondaryText(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ..._avistamientos.map(_buildTarjetaAvistamiento),
+                  ],
+                ),
               ),
       ),
     );
   }
 
-Widget _buildTarjetaAvistamiento(Avistamiento item) {
+  Widget _buildInfoRow(
+      BuildContext context, IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Icon(
+          icon,
+          size: 16,
+          color: AppTheme.isDark(context)
+              ? AppTheme.emeraldAccent
+              : AppTheme.forestGreen,
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '$label: ',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+            color: AppTheme.primaryText(context),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              color: AppTheme.secondaryText(context),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildExifHud(IconData icon, String texto) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: const Color(0xFF69F0AE)),
+        const SizedBox(width: 4),
+        Text(
+          texto,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTarjetaAvistamiento(Avistamiento item) {
+    final esOscuro = AppTheme.isDark(context);
     final tieneExif = item.camaraModelo != null ||
         item.distanciaFocal != null ||
         item.apertura != null ||
@@ -489,11 +426,12 @@ Widget _buildTarjetaAvistamiento(Avistamiento item) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.cardColor(context),
         borderRadius: BorderRadius.circular(20),
+        border: esOscuro ? Border.all(color: Colors.white10) : null,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
+            color: Colors.black.withValues(alpha: esOscuro ? 0.25 : 0.06),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -577,7 +515,7 @@ Widget _buildTarjetaAvistamiento(Avistamiento item) {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              color: AppTheme.darkSlate,
+              color: esOscuro ? const Color(0xFF0F1418) : AppTheme.darkSlate,
               child: Wrap(
                 spacing: 12,
                 runSpacing: 4,
@@ -607,8 +545,11 @@ Widget _buildTarjetaAvistamiento(Avistamiento item) {
                     Expanded(
                       child: Text(
                         item.lugar,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w800, fontSize: 15),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          color: AppTheme.primaryText(context),
+                        ),
                       ),
                     ),
                     if (!esPortada)
@@ -644,7 +585,10 @@ Widget _buildTarjetaAvistamiento(Avistamiento item) {
                   padding: const EdgeInsets.only(left: 24),
                   child: Text(
                     'Capturada el ${item.fechaCaptura}',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.secondaryText(context),
+                    ),
                   ),
                 ),
                 if (item.notas != null && item.notas!.isNotEmpty) ...[
@@ -653,13 +597,15 @@ Widget _buildTarjetaAvistamiento(Avistamiento item) {
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppTheme.backgroundLight,
+                      color: AppTheme.elevatedColor(context),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       item.notas!,
-                      style:
-                          TextStyle(fontSize: 13, color: Colors.grey.shade800),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.primaryText(context),
+                      ),
                     ),
                   ),
                 ],
@@ -668,25 +614,6 @@ Widget _buildTarjetaAvistamiento(Avistamiento item) {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildExifHud(IconData icon, String value) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: const Color(0xFF69F0AE)),
-        const SizedBox(width: 4),
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.3,
-          ),
-        ),
-      ],
     );
   }
 }

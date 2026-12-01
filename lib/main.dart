@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'core/theme/app_theme.dart';
+import 'core/services/locale_service.dart';
 import 'screens/main_navigation_screen.dart';
 
 void main() {
@@ -15,13 +16,19 @@ class AvidexApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: AppTheme.themeModeNotifier,
       builder: (_, modoActual, __) {
-        return MaterialApp(
-          title: 'Avidex',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: modoActual,
-          home: const MainNavigationScreen(),
+        return ValueListenableBuilder<String>(
+          valueListenable: LocaleService.idiomaNotifier,
+          builder: (_, idiomaActual, __) {
+            return MaterialApp(
+              key: ValueKey('app_$idiomaActual'),
+              title: 'Avidex',
+              debugShowCheckedModeBanner: false,
+              theme: AppTheme.lightTheme,
+              darkTheme: AppTheme.darkTheme,
+              themeMode: modoActual,
+              home: const MainNavigationScreen(),
+            );
+          },
         );
       },
     );

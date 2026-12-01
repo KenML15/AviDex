@@ -4,6 +4,7 @@ import '../models/especie.dart';
 import '../widgets/especie_card.dart';
 import '../core/theme/app_theme.dart';
 import '../core/services/backup_service.dart';
+import '../core/services/locale_service.dart';
 import 'especie_detail_screen.dart';
 import 'add_especie_screen.dart';
 
@@ -101,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al exportar respaldo: $e')),
+          SnackBar(content: Text('Error: $e')),
         );
       }
     } finally {
@@ -111,6 +112,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final esOscuro = AppTheme.isDark(context);
+    final esIngles = LocaleService.esIngles;
     final int capturadas =
         _todasLasEspecies.where((e) => e.desbloqueada).length;
     final int total = _todasLasEspecies.length;
@@ -150,23 +153,47 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
+          // Selector bilingüe ES / EN
+          TextButton(
+            onPressed: LocaleService.alternarIdioma,
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minimumSize: const Size(38, 34),
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.white54),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                esIngles ? 'EN' : 'ES',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 11,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
           // Interruptor Modo Nocturno / Día
           ValueListenableBuilder<ThemeMode>(
             valueListenable: AppTheme.themeModeNotifier,
             builder: (_, modo, __) {
-              final esOscuro = modo == ThemeMode.dark;
+              final dark = modo == ThemeMode.dark;
               return IconButton(
                 icon: Icon(
-                  esOscuro
-                      ? Icons.light_mode_rounded
-                      : Icons.dark_mode_outlined,
+                  dark ? Icons.light_mode_rounded : Icons.dark_mode_outlined,
                 ),
-                tooltip: esOscuro ? 'Modo día' : 'Modo nocturno de campo',
+                tooltip: dark
+                    ? LocaleService.t('modo_dia')
+                    : LocaleService.t('modo_nocturno'),
                 onPressed: AppTheme.alternarTema,
               );
             },
           ),
-          // Menú de Respaldo ZIP (Exportar / Restaurar)
+          // Menú de Respaldo ZIP
           if (_exportando)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 14),
@@ -184,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
           else
             PopupMenuButton<String>(
               icon: const Icon(Icons.cloud_sync_outlined),
-              tooltip: 'Respaldo de colección',
+              tooltip: esIngles ? 'Collection backup' : 'Respaldo de colección',
               onSelected: (opcion) async {
                 if (opcion == 'exportar') {
                   await _generarRespaldo();
@@ -197,7 +224,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            'Respaldo restaurado ($cantidad avistamientos importados)',
+                            esIngles
+                                ? 'Backup restored ($cantidad sightings imported)'
+                                : 'Respaldo restaurado ($cantidad avistamientos importados)',
                           ),
                         ),
                       );
@@ -205,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   } catch (e) {
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Error al restaurar: $e')),
+                        SnackBar(content: Text('Error: $e')),
                       );
                     }
                   } finally {
@@ -213,20 +242,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   }
                 }
               },
-              itemBuilder: (_) => const [
+              itemBuilder: (_) => [
                 PopupMenuItem(
                   value: 'exportar',
                   child: ListTile(
-                    leading: Icon(Icons.upload_file_rounded),
-                    title: Text('Exportar respaldo ZIP'),
+                    leading: const Icon(Icons.upload_file_rounded),
+                    title: Text(LocaleService.t('exportar_zip')),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
                 PopupMenuItem(
                   value: 'importar',
                   child: ListTile(
-                    leading: Icon(Icons.restore_page_rounded),
-                    title: Text('Restaurar desde ZIP'),
+                    leading: const Icon(Icons.restore_page_rounded),
+                    title: Text(LocaleService.t('restaurar_zip')),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -237,13 +266,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _irAAgregarEspecie,
-        backgroundColor: AppTheme.pokedexRed,
-        foregroundColor: Colors.white,
+        backgroundColor:
+            esOscuro ? AppTheme.emeraldAccent : AppTheme.pokedexRed,
+        foregroundColor: esOscuro ? const Color(0xFF0B0F12) : Colors.white,
         elevation: 6,
         icon: const Icon(Icons.add_rounded),
-        label: const Text(
-          'Nueva Especie',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        label: Text(
+          LocaleService.t('nueva_especie'),
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
       body: _cargando
@@ -252,15 +282,22 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Container(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [AppTheme.pokedexRed, AppTheme.pokedexDarkRed],
+                      colors: esOscuro
+                          ? [const Color(0xFF151C21), const Color(0xFF0F1418)]
+                          : [AppTheme.pokedexRed, AppTheme.pokedexDarkRed],
                     ),
-                    borderRadius: BorderRadius.vertical(
+                    borderRadius: const BorderRadius.vertical(
                       bottom: Radius.circular(24),
                     ),
+                    border: esOscuro
+                        ? const Border(
+                            bottom: BorderSide(color: Colors.white10),
+                          )
+                        : null,
                   ),
                   child: Column(
                     children: [
@@ -268,7 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'PROGRESO DE CAMPO',
+                            LocaleService.t('progreso_campo'),
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.85),
                               fontSize: 11,
@@ -277,7 +314,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                           Text(
-                            '$capturadas de $total especies (${(porcentaje * 100).round()}%)',
+                            esIngles
+                                ? '$capturadas of $total ${LocaleService.t('especies_de')} (${(porcentaje * 100).round()}%)'
+                                : '$capturadas de $total ${LocaleService.t('especies_de')} (${(porcentaje * 100).round()}%)',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -292,7 +331,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: LinearProgressIndicator(
                           value: porcentaje,
                           minHeight: 8,
-                          backgroundColor: Colors.black26,
+                          backgroundColor:
+                              esOscuro ? Colors.white12 : Colors.black26,
                           valueColor: const AlwaysStoppedAnimation<Color>(
                             Color(0xFF69F0AE),
                           ),
@@ -304,18 +344,25 @@ class _HomeScreenState extends State<HomeScreen> {
                           _textoBusqueda = valor;
                           _aplicarFiltros();
                         },
+                        style: TextStyle(
+                          color: AppTheme.primaryText(context),
+                        ),
                         decoration: InputDecoration(
-                          hintText: 'Buscar ave, nombre científico o #...',
+                          hintText: LocaleService.t('buscar_hint'),
                           hintStyle: TextStyle(
-                            color: Colors.grey.shade500,
+                            color: AppTheme.secondaryText(context),
                             fontSize: 14,
                           ),
-                          prefixIcon: const Icon(
+                          prefixIcon: Icon(
                             Icons.search_rounded,
-                            color: AppTheme.pokedexRed,
+                            color: esOscuro
+                                ? AppTheme.emeraldAccent
+                                : AppTheme.pokedexRed,
                           ),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: esOscuro
+                              ? AppTheme.elevatedColor(context)
+                              : Colors.white,
                           contentPadding:
                               const EdgeInsets.symmetric(vertical: 0),
                           border: OutlineInputBorder(
@@ -333,12 +380,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
                   child: Row(
                     children: [
-                      _buildFilterPill('Todas ($total)', 'TODAS'),
-                      const SizedBox(width: 8),
-                      _buildFilterPill('Capturadas ($capturadas)', 'CAPTURADAS'),
+                      _buildFilterPill(
+                          '${LocaleService.t('todas')} ($total)', 'TODAS'),
                       const SizedBox(width: 8),
                       _buildFilterPill(
-                          'Pendientes (${total - capturadas})', 'PENDIENTES'),
+                          '${LocaleService.t('capturadas')} ($capturadas)',
+                          'CAPTURADAS'),
+                      const SizedBox(width: 8),
+                      _buildFilterPill(
+                          '${LocaleService.t('pendientes')} (${total - capturadas})',
+                          'PENDIENTES'),
                     ],
                   ),
                 ),
@@ -350,19 +401,27 @@ class _HomeScreenState extends State<HomeScreen> {
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     children: [
-                      _buildRarezaChip('Todas', 'TODAS', AppTheme.darkSlate),
+                      _buildRarezaChip(
+                        LocaleService.t('todas'),
+                        'TODAS',
+                        esOscuro ? AppTheme.emeraldAccent : AppTheme.darkSlate,
+                      ),
                       const SizedBox(width: 6),
-                      _buildRarezaChip('Legendaria', 'Legendaria',
+                      _buildRarezaChip(
+                          LocaleService.traducirRareza('Legendaria'),
+                          'Legendaria',
                           Especie.colorPorRareza('Legendaria')),
                       const SizedBox(width: 6),
-                      _buildRarezaChip(
-                          'Rara', 'Rara', Especie.colorPorRareza('Rara')),
+                      _buildRarezaChip(LocaleService.traducirRareza('Rara'),
+                          'Rara', Especie.colorPorRareza('Rara')),
                       const SizedBox(width: 6),
-                      _buildRarezaChip('Poco Común', 'Poco Común',
+                      _buildRarezaChip(
+                          LocaleService.traducirRareza('Poco Común'),
+                          'Poco Común',
                           Especie.colorPorRareza('Poco Común')),
                       const SizedBox(width: 6),
-                      _buildRarezaChip(
-                          'Común', 'Común', Especie.colorPorRareza('Común')),
+                      _buildRarezaChip(LocaleService.traducirRareza('Común'),
+                          'Común', Especie.colorPorRareza('Común')),
                     ],
                   ),
                 ),
@@ -375,11 +434,14 @@ class _HomeScreenState extends State<HomeScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(Icons.search_off_rounded,
-                                  size: 48, color: Colors.grey.shade400),
+                                  size: 48,
+                                  color: AppTheme.secondaryText(context)),
                               const SizedBox(height: 8),
                               Text(
-                                'No hay especies que coincidan',
-                                style: TextStyle(color: Colors.grey.shade600),
+                                LocaleService.t('sin_coincidencias'),
+                                style: TextStyle(
+                                  color: AppTheme.secondaryText(context),
+                                ),
                               ),
                             ],
                           ),
@@ -434,6 +496,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildFilterPill(String label, String valor) {
     final bool seleccionado = _filtroEstado == valor;
+    final esOscuro = AppTheme.isDark(context);
+    final activeBg = esOscuro ? AppTheme.emeraldAccent : AppTheme.darkSlate;
+    final activeText = esOscuro ? const Color(0xFF0B0F12) : Colors.white;
+
     return Expanded(
       child: GestureDetector(
         onTap: () {
@@ -444,10 +510,12 @@ class _HomeScreenState extends State<HomeScreen> {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: seleccionado ? AppTheme.darkSlate : Colors.white,
+            color: seleccionado ? activeBg : AppTheme.cardColor(context),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: seleccionado ? AppTheme.darkSlate : Colors.grey.shade300,
+              color: seleccionado
+                  ? activeBg
+                  : (esOscuro ? Colors.white12 : Colors.grey.shade300),
             ),
           ),
           alignment: Alignment.center,
@@ -456,7 +524,7 @@ class _HomeScreenState extends State<HomeScreen> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: seleccionado ? Colors.white : AppTheme.darkSlate,
+              color: seleccionado ? activeText : AppTheme.primaryText(context),
               fontWeight: FontWeight.w700,
               fontSize: 11,
             ),
@@ -468,6 +536,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildRarezaChip(String label, String valor, Color color) {
     final bool seleccionado = _filtroRareza == valor;
+    final esOscuro = AppTheme.isDark(context);
+
     return GestureDetector(
       onTap: () {
         _filtroRareza = valor;
@@ -476,7 +546,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: seleccionado ? color : Colors.white,
+          color: seleccionado ? color : AppTheme.cardColor(context),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: color.withValues(alpha: 0.6)),
         ),
@@ -487,14 +557,20 @@ class _HomeScreenState extends State<HomeScreen> {
               Icon(
                 Icons.star_rounded,
                 size: 14,
-                color: seleccionado ? Colors.white : color,
+                color: seleccionado
+                    ? (esOscuro ? const Color(0xFF0B0F12) : Colors.white)
+                    : color,
               ),
               const SizedBox(width: 4),
             ],
             Text(
               label,
               style: TextStyle(
-                color: seleccionado ? Colors.white : color,
+                color: seleccionado
+                    ? (esOscuro ? const Color(0xFF0B0F12) : Colors.white)
+                    : (valor == 'TODAS'
+                        ? AppTheme.primaryText(context)
+                        : color),
                 fontWeight: FontWeight.w800,
                 fontSize: 11,
               ),

@@ -23,6 +23,8 @@ dependencies:
   archive: ^3.6.1
   share_plus: ^10.1.2
   file_picker: 8.1.7
+  tflite_flutter: ^0.12.1
+  image: ^4.3.0
 
 dev_dependencies:
   flutter_test:
@@ -32,4 +34,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/data/
+    - assets/data/aves_costa_rica.json
+    - assets/ml/

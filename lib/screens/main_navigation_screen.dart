@@ -17,8 +17,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Usamos una llave única en las pestañas secundarias para que al cambiar
-    // de pestaña siempre lean los últimos datos guardados en SQLite.
+    final esOscuro = AppTheme.isDark(context);
+    final accentColor = esOscuro ? AppTheme.emeraldAccent : AppTheme.pokedexRed;
+
     final pantallas = <Widget>[
       const HomeScreen(),
       MapaScreen(key: ValueKey('mapa_$_indiceActual')),
@@ -30,54 +31,41 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       body: pantallas[_indiceActual],
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 12,
-              offset: const Offset(0, -3),
+          border: Border(
+            top: BorderSide(
+              color: esOscuro ? Colors.white10 : Colors.black12,
+              width: 0.8,
             ),
-          ],
+          ),
         ),
         child: NavigationBar(
           selectedIndex: _indiceActual,
           onDestinationSelected: (nuevoIndice) {
             setState(() => _indiceActual = nuevoIndice);
           },
-          backgroundColor: Colors.white,
-          indicatorColor: AppTheme.pokedexRed.withValues(alpha: 0.14),
+          backgroundColor: AppTheme.cardColor(context),
+          indicatorColor: accentColor.withValues(alpha: 0.16),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           height: 68,
-          destinations: const [
+          destinations: [
             NavigationDestination(
-              icon: Icon(Icons.catching_pokemon_outlined),
-              selectedIcon: Icon(
-                Icons.catching_pokemon,
-                color: AppTheme.pokedexRed,
-              ),
+              icon: const Icon(Icons.catching_pokemon_outlined),
+              selectedIcon: Icon(Icons.catching_pokemon, color: accentColor),
               label: 'Avidex',
             ),
             NavigationDestination(
-              icon: Icon(Icons.explore_outlined),
-              selectedIcon: Icon(
-                Icons.explore_rounded,
-                color: AppTheme.pokedexRed,
-              ),
+              icon: const Icon(Icons.explore_outlined),
+              selectedIcon: Icon(Icons.explore_rounded, color: accentColor),
               label: 'Mapa',
             ),
             NavigationDestination(
-              icon: Icon(Icons.emoji_events_outlined),
-              selectedIcon: Icon(
-                Icons.emoji_events_rounded,
-                color: AppTheme.pokedexRed,
-              ),
+              icon: const Icon(Icons.emoji_events_outlined),
+              selectedIcon: Icon(Icons.emoji_events_rounded, color: accentColor),
               label: 'Medallero',
             ),
             NavigationDestination(
-              icon: Icon(Icons.bar_chart_outlined),
-              selectedIcon: Icon(
-                Icons.bar_chart_rounded,
-                color: AppTheme.pokedexRed,
-              ),
+              icon: const Icon(Icons.bar_chart_outlined),
+              selectedIcon: Icon(Icons.bar_chart_rounded, color: accentColor),
               label: 'Equipo',
             ),
           ],

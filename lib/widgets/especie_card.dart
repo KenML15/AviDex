@@ -17,214 +17,191 @@ class EspecieCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool estaDesbloqueada = especie.desbloqueada;
+    final bool desbloqueada = especie.desbloqueada;
+    final bool esOscuro = AppTheme.isDark(context);
     final Color colorRareza = Especie.colorPorRareza(especie.rareza);
     final int estrellas = Especie.estrellasPorRareza(especie.rareza);
-    final bool esLegendaria = especie.rareza == 'Legendaria';
 
     return GestureDetector(
       onTap: onTap,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
         decoration: BoxDecoration(
+          color: AppTheme.cardColor(context),
           borderRadius: BorderRadius.circular(20),
-          gradient: estaDesbloqueada
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: esLegendaria
-                      ? [const Color(0xFFFFFDE7), const Color(0xFFFFECB3)]
-                      : [Colors.white, colorRareza.withValues(alpha: 0.12)],
-                )
-              : const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF263238), Color(0xFF1A2226)],
-                ),
           border: Border.all(
-            color: estaDesbloqueada
-                ? colorRareza.withValues(alpha: esLegendaria ? 0.95 : 0.6)
-                : colorRareza.withValues(alpha: 0.35),
-            width: esLegendaria && estaDesbloqueada ? 2.2 : 1.5,
+            color: desbloqueada
+                ? colorRareza.withValues(alpha: esOscuro ? 0.65 : 0.75)
+                : (esOscuro ? Colors.white10 : Colors.grey.shade300),
+            width: desbloqueada ? 2.0 : 1.0,
           ),
           boxShadow: [
             BoxShadow(
-              color: estaDesbloqueada
-                  ? colorRareza.withValues(alpha: esLegendaria ? 0.32 : 0.14)
-                  : Colors.black.withValues(alpha: 0.18),
-              blurRadius: esLegendaria && estaDesbloqueada ? 16 : 10,
-              offset: const Offset(0, 6),
+              color: desbloqueada
+                  ? colorRareza.withValues(alpha: esOscuro ? 0.14 : 0.16)
+                  : Colors.black.withValues(alpha: esOscuro ? 0.25 : 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -6,
-                top: -8,
-                child: Text(
-                  especie.numeroCatalogo,
-                  style: TextStyle(
-                    fontSize: 54,
-                    fontWeight: FontWeight.w900,
-                    color: estaDesbloqueada
-                        ? colorRareza.withValues(alpha: 0.1)
-                        : Colors.white.withValues(alpha: 0.05),
-                  ),
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 6,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: estaDesbloqueada
-                                ? colorRareza.withValues(alpha: 0.15)
-                                : Colors.white10,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            '#${especie.numeroCatalogo}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 11,
-                              color: estaDesbloqueada
-                                  ? colorRareza
-                                  : Colors.white70,
-                            ),
-                          ),
-                        ),
-                        // Estrellas de rareza
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: List.generate(
-                            estrellas,
-                            (_) => Icon(
-                              Icons.star_rounded,
-                              size: 14,
-                              color: estaDesbloqueada
-                                  ? colorRareza
-                                  : colorRareza.withValues(alpha: 0.7),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(18)),
+                    child: _buildImagen(context, desbloqueada),
                   ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Hero(
-                        tag: 'ave_${especie.id}',
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: _buildImagen(),
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: desbloqueada
+                            ? colorRareza
+                            : Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '#${especie.numeroCatalogo}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          especie.nombreComun,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                            color: estaDesbloqueada
-                                ? AppTheme.darkSlate
-                                : Colors.white,
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List.generate(
+                          estrellas,
+                          (_) => Icon(
+                            Icons.star_rounded,
+                            size: 12,
+                            color: desbloqueada ? colorRareza : Colors.white54,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                especie.nombreCientifico,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontStyle: FontStyle.italic,
-                                  fontSize: 11,
-                                  color: estaDesbloqueada
-                                      ? Colors.grey.shade600
-                                      : Colors.white54,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              especie.rareza.toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.4,
-                                color: colorRareza,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+            Expanded(
+              flex: 4,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      especie.nombreComun,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: desbloqueada
+                            ? AppTheme.primaryText(context)
+                            : AppTheme.secondaryText(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      especie.nombreCientifico,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontStyle: FontStyle.italic,
+                        color: AppTheme.secondaryText(context),
+                      ),
+                    ),
+                    const Spacer(),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: colorRareza.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            especie.rareza,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: colorRareza,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          desbloqueada
+                              ? Icons.check_circle_rounded
+                              : Icons.lock_outline_rounded,
+                          size: 15,
+                          color: desbloqueada
+                              ? (esOscuro
+                                  ? AppTheme.emeraldAccent
+                                  : AppTheme.forestGreen)
+                              : AppTheme.secondaryText(context),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildImagen() {
-    if (especie.desbloqueada &&
+  Widget _buildImagen(BuildContext context, bool desbloqueada) {
+    final esOscuro = AppTheme.isDark(context);
+
+    if (desbloqueada &&
         rutaFotoUsuario != null &&
         File(rutaFotoUsuario!).existsSync()) {
-      return Image.file(
-        File(rutaFotoUsuario!),
-        fit: BoxFit.cover,
+      return Hero(
+        tag: 'especie_foto_${especie.id ?? especie.numeroCatalogo}',
+        child: Image.file(
+          File(rutaFotoUsuario!),
+          fit: BoxFit.cover,
+        ),
       );
     }
 
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.black26,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.flutter_dash,
-              size: 46,
-              color: Colors.white24,
-            ),
-            SizedBox(height: 4),
-            Text(
-              'POR DESCUBRIR',
-              style: TextStyle(
-                fontSize: 9,
-                letterSpacing: 1.2,
-                color: Colors.white38,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
+      color: esOscuro ? AppTheme.surfaceElevatedDark : Colors.grey.shade200,
+      child: Center(
+        child: Icon(
+          Icons.flutter_dash_rounded,
+          size: 46,
+          color: esOscuro ? Colors.white24 : Colors.grey.shade400,
         ),
       ),
     );
