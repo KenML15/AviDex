@@ -6,8 +6,6 @@ import '../core/theme/app_theme.dart';
 import '../core/services/backup_service.dart';
 import 'especie_detail_screen.dart';
 import 'add_especie_screen.dart';
-import 'mapa_screen.dart';
-import 'medallero_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -152,40 +150,88 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.emoji_events_outlined),
-            tooltip: 'Medallero de logros',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const MedalleroScreen()),
+          // Interruptor Modo Nocturno / Día
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: AppTheme.themeModeNotifier,
+            builder: (_, modo, __) {
+              final esOscuro = modo == ThemeMode.dark;
+              return IconButton(
+                icon: Icon(
+                  esOscuro
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_outlined,
+                ),
+                tooltip: esOscuro ? 'Modo día' : 'Modo nocturno de campo',
+                onPressed: AppTheme.alternarTema,
               );
             },
           ),
-          IconButton(
-            icon: _exportando
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2,
-                    ),
-                  )
-                : const Icon(Icons.cloud_download_outlined),
-            tooltip: 'Exportar respaldo ZIP',
-            onPressed: _generarRespaldo,
-          ),
-          IconButton(
-            icon: const Icon(Icons.explore_outlined),
-            tooltip: 'Mapa de avistamientos',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const MapaScreen()),
-              );
-            },
-          ),
+          // Menú de Respaldo ZIP (Exportar / Restaurar)
+          if (_exportando)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14),
+              child: Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2,
+                  ),
+                ),
+              ),
+            )
+          else
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.cloud_sync_outlined),
+              tooltip: 'Respaldo de colección',
+              onSelected: (opcion) async {
+                if (opcion == 'exportar') {
+                  await _generarRespaldo();
+                } else if (opcion == 'importar') {
+                  setState(() => _exportando = true);
+                  try {
+                    final cantidad = await BackupService.importarRespaldoZip();
+                    if (cantidad >= 0 && mounted) {
+                      await _cargarDatos();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Respaldo restaurado ($cantidad avistamientos importados)',
+                          ),
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Error al restaurar: $e')),
+                      );
+                    }
+                  } finally {
+                    if (mounted) setState(() => _exportando = false);
+                  }
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'exportar',
+                  child: ListTile(
+                    leading: Icon(Icons.upload_file_rounded),
+                    title: Text('Exportar respaldo ZIP'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'importar',
+                  child: ListTile(
+                    leading: Icon(Icons.restore_page_rounded),
+                    title: Text('Restaurar desde ZIP'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(width: 4),
         ],
       ),

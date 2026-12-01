@@ -6,6 +6,7 @@ import '../data/database/database_helper.dart';
 import '../core/theme/app_theme.dart';
 import 'add_foto_screen.dart';
 import 'foto_viewer_screen.dart';
+import '../widgets/desbloqueo_dialog.dart';
 
 class EspecieDetailScreen extends StatefulWidget {
   final Especie especie;
@@ -107,18 +108,28 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
   }
 
   Future<void> _irAAgregarFoto() async {
-    final resultado = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AddFotoScreen(especie: widget.especie),
-      ),
-    );
+  final estabaBloqueada = _avistamientos.isEmpty;
 
-    if (resultado == true) {
-      _huboCambios = true;
-      await _cargarAvistamientos();
+  final resultado = await Navigator.push<bool>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => AddFotoScreen(especie: widget.especie),
+    ),
+  );
+
+  if (resultado == true) {
+    _huboCambios = true;
+    await _cargarAvistamientos();
+
+    if (estabaBloqueada && _avistamientos.isNotEmpty && mounted) {
+      await DesbloqueoDialog.mostrar(
+        context,
+        especie: widget.especie.copyWith(rareza: _rarezaActual),
+        rutaFoto: _avistamientos.first.rutaFotoLocal,
+      );
     }
   }
+}
 
   void _abrirVisor(Avistamiento item) {
     Navigator.push(
@@ -126,7 +137,7 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
       MaterialPageRoute(
         builder: (_) => FotoViewerScreen(
           avistamiento: item,
-          nombreEspecie: widget.especie.nombreComun,
+          especie: widget.especie,
         ),
       ),
     );
@@ -465,12 +476,15 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
     );
   }
 
-  Widget _buildTarjetaAvistamiento(Avistamiento item) {
+Widget _buildTarjetaAvistamiento(Avistamiento item) {
     final tieneExif = item.camaraModelo != null ||
         item.distanciaFocal != null ||
         item.apertura != null ||
         item.velocidad != null ||
         item.iso != null;
+
+    final bool esPortada =
+        _avistamientos.isNotEmpty && _avistamientos.first.id == item.id;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -501,6 +515,36 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
                     width: double.infinity,
                     fit: BoxFit.cover,
                   ),
+                  if (esPortada)
+                    Positioned(
+                      left: 10,
+                      top: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.shade700.withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.star_rounded,
+                                color: Colors.white, size: 14),
+                            SizedBox(width: 4),
+                            Text(
+                              'PORTADA',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   Positioned(
                     right: 10,
                     bottom: 10,
@@ -567,6 +611,28 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
                             fontWeight: FontWeight.w800, fontSize: 15),
                       ),
                     ),
+                    if (!esPortada)
+                      IconButton(
+                        tooltip: 'Usar como foto de portada',
+                        icon: const Icon(Icons.star_border_rounded,
+                            color: Colors.amber),
+                        onPressed: () async {
+                          if (item.id != null && widget.especie.id != null) {
+                            await DatabaseHelper.instance
+                                .establecerFotoPrincipal(
+                                    item.id!, widget.especie.id!);
+                            _huboCambios = true;
+                            await _cargarAvistamientos();
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Foto de portada actualizada'),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                      ),
                     IconButton(
                       icon: const Icon(Icons.delete_outline_rounded,
                           color: Colors.redAccent),
