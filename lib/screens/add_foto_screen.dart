@@ -75,12 +75,22 @@ class _AddFotoScreenState extends State<AddFotoScreen> {
       }
     });
 
-    final predicciones = await BirdClassifierService.clasificarTop3(file);
-    if (mounted) {
-      setState(() {
-        _sugerenciasIa = predicciones;
-        _analizandoIa = false;
-      });
+    try {
+      final predicciones = await BirdClassifierService.clasificarTop3(
+        file,
+        especieBase: _especieActual,
+      );
+      if (mounted) {
+        setState(() {
+          _sugerenciasIa = predicciones;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _analizandoIa = false;
+        });
+      }
     }
   }
 

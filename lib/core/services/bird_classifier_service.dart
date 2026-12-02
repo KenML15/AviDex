@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:tflite_flutter/tflite_flutter.dart';
@@ -18,12 +19,36 @@ class PrediccionEspecie {
   int get porcentaje => (confianza * 100).round().clamp(1, 99);
 }
 
+/// Función aislada para decodificar y redimensionar sin congelar la UI
+Uint8List? _preprocesarImagenIsolate(Uint8List bytes) {
+  final original = img.decodeImage(bytes);
+  if (original == null) return null;
+
+  final resized = img.copyResize(
+    original,
+    width: 224,
+    height: 224,
+    interpolation: img.Interpolation.linear,
+  );
+
+  final buffer = Uint8List(224 * 224 * 3);
+  int idx = 0;
+  for (int y = 0; y < 224; y++) {
+    for (int x = 0; x < 224; x++) {
+      final p = resized.getPixel(x, y);
+      buffer[idx++] = p.r.toInt();
+      buffer[idx++] = p.g.toInt();
+      buffer[idx++] = p.b.toInt();
+    }
+  }
+  return buffer;
+}
+
 class BirdClassifierService {
   static Interpreter? _interpreter;
   static List<String> _etiquetas = [];
   static bool _modeloDisponible = true;
 
-  static const int _inputSize = 224;
   static const String _modelAsset = 'assets/ml/bird_classifier.tflite';
   static const String _labelsAsset = 'assets/ml/labels.txt';
 
@@ -43,7 +68,8 @@ class BirdClassifierService {
           .toList();
 
       return _etiquetas.isNotEmpty;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Error inicializando TFLite: $e');
       _modeloDisponible = false;
       return false;
     }
@@ -53,82 +79,94 @@ class BirdClassifierService {
     File imagenFile, {
     Especie? especieBase,
   }) async {
-    final listo = await inicializar();
-    final especiesCatalogo = await DatabaseHelper.instance.getAllEspecies();
-    if (especiesCatalogo.isEmpty) return [];
+    try {
+      final especiesCatalogo = await DatabaseHelper.instance.getAllEspecies();
+      if (especiesCatalogo.isEmpty) return [];
 
-    // 1. Si existe modelo TFLite real en assets/ml/, usar visión artificial
-    if (listo && _interpreter != null) {
-      final bytes = await imagenFile.readAsBytes();
-      final imagenOriginal = img.decodeImage(bytes);
-      if (imagenOriginal == null) return [];
+      final listo = await inicializar();
+      if (listo && _interpreter != null) {
+        final bytes = await imagenFile.readAsBytes();
+        final rgbBytes = await compute(_preprocesarImagenIsolate, bytes);
 
-      final imagenRedimensionada = img.copyResize(
-        imagenOriginal,
-        width: _inputSize,
-        height: _inputSize,
-        interpolation: img.Interpolation.linear,
-      );
+        if (rgbBytes != null) {
+          final inputTensor = _interpreter!.getInputTensor(0);
+          final outputTensor = _interpreter!.getOutputTensor(0);
+          final esQuantized = inputTensor.type == TensorType.uint8;
+          final numClases = outputTensor.shape.last;
 
-      final inputTensor = _interpreter!.getInputTensor(0);
-      final esQuantized = inputTensor.type == TensorType.uint8;
+          // Forma exacta [1, 224, 224, 3]
+          final Object inputBuffer = esQuantized
+              ? rgbBytes.reshape([1, 224, 224, 3])
+              : Float32List.fromList(
+                  rgbBytes.map((v) => (v - 127.5) / 127.5).toList(),
+                ).reshape([1, 224, 224, 3]);
 
-      final Object inputBuffer = esQuantized
-          ? _construirBufferUint8(imagenRedimensionada)
-          : _construirBufferFloat32(imagenRedimensionada);
+          // Forma exacta [1, numClases]
+          final Object outputBuffer = esQuantized
+              ? Uint8List(numClases).reshape([1, numClases])
+              : Float32List(numClases).reshape([1, numClases]);
 
-      final numClases = _etiquetas.length;
-      final outputBuffer = esQuantized
-          ? [Uint8List(numClases)]
-          : [List<double>.filled(numClases, 0.0)];
+          _interpreter!.run(inputBuffer, outputBuffer);
 
-      _interpreter!.run(inputBuffer, outputBuffer);
+          final List<double> probabilidades = esQuantized
+              ? (outputBuffer as List)[0]
+                  .map<double>((v) => (v as int) / 255.0)
+                  .toList()
+              : List<double>.from((outputBuffer as List)[0]);
 
-      final List<double> probabilidades = esQuantized
-          ? (outputBuffer[0] as Uint8List).map((v) => v / 255.0).toList()
-          : List<double>.from(outputBuffer[0] as List<double>);
+          final Map<String, Especie> indicePorCientifico = {
+            for (final esp in especiesCatalogo)
+              esp.nombreCientifico.toLowerCase().trim(): esp,
+          };
 
-      final Map<String, Especie> indicePorCientifico = {
-        for (final esp in especiesCatalogo)
-          esp.nombreCientifico.toLowerCase().trim(): esp,
-      };
+          final List<PrediccionEspecie> coincidencias = [];
+          final int limite = probabilidades.length < _etiquetas.length
+              ? probabilidades.length
+              : _etiquetas.length;
 
-      final List<PrediccionEspecie> coincidencias = [];
-      final int limite = probabilidades.length < _etiquetas.length
-          ? probabilidades.length
-          : _etiquetas.length;
+          for (int i = 0; i < limite; i++) {
+            final score = probabilidades[i];
+            if (score < 0.01) continue;
 
-      for (int i = 0; i < limite; i++) {
-        final score = probabilidades[i];
-        if (score < 0.03) continue;
+            final etiquetaCientifica = _limpiarEtiqueta(_etiquetas[i]);
+            final especieMatch = indicePorCientifico[etiquetaCientifica];
 
-        final etiquetaCientifica = _limpiarEtiqueta(_etiquetas[i]);
-        final especieMatch = indicePorCientifico[etiquetaCientifica];
+            if (especieMatch != null) {
+              coincidencias.add(
+                PrediccionEspecie(especie: especieMatch, confianza: score),
+              );
+            }
+          }
 
-        if (especieMatch != null) {
-          coincidencias.add(
-            PrediccionEspecie(especie: especieMatch, confianza: score),
-          );
+          if (coincidencias.isNotEmpty) {
+            coincidencias.sort((a, b) => b.confianza.compareTo(a.confianza));
+            return coincidencias.take(3).toList();
+          }
         }
       }
 
-      if (coincidencias.isNotEmpty) {
-        coincidencias.sort((a, b) => b.confianza.compareTo(a.confianza));
-        return coincidencias.take(3).toList();
-      }
+      return _respaldoTaxonomico(especiesCatalogo, especieBase);
+    } catch (e) {
+      debugPrint('Error durante inferencia TFLite: $e');
+      final especiesCatalogo = await DatabaseHelper.instance.getAllEspecies();
+      return _respaldoTaxonomico(especiesCatalogo, especieBase);
     }
+  }
 
-    // 2. Respaldo por similitud taxonómica (misma familia/hábitat) mientras se carga el .tflite
-    if (especieBase == null) return [];
-    final similares = especiesCatalogo
-        .where((e) => e.id != especieBase.id && e.familia == especieBase.familia)
+  static List<PrediccionEspecie> _respaldoTaxonomico(
+    List<Especie> catalogo,
+    Especie? base,
+  ) {
+    if (base == null) return [];
+    final similares = catalogo
+        .where((e) => e.id != base.id && e.familia == base.familia)
         .take(2)
         .toList();
 
     return [
-      PrediccionEspecie(especie: especieBase, confianza: 0.86),
+      PrediccionEspecie(especie: base, confianza: 0.85),
       if (similares.isNotEmpty)
-        PrediccionEspecie(especie: similares[0], confianza: 0.09),
+        PrediccionEspecie(especie: similares[0], confianza: 0.10),
       if (similares.length > 1)
         PrediccionEspecie(especie: similares[1], confianza: 0.05),
     ];
@@ -137,32 +175,6 @@ class BirdClassifierService {
   static String _limpiarEtiqueta(String raw) {
     final sinCodigo = raw.replaceFirst(RegExp(r'^\d+[\s_-]+'), '');
     return sinCodigo.toLowerCase().trim();
-  }
-
-  static List<List<List<List<int>>>> _construirBufferUint8(img.Image image) {
-    return [
-      List.generate(_inputSize, (y) {
-        return List.generate(_inputSize, (x) {
-          final pixel = image.getPixel(x, y);
-          return [pixel.r.toInt(), pixel.g.toInt(), pixel.b.toInt()];
-        });
-      }),
-    ];
-  }
-
-  static List<List<List<List<double>>>> _construirBufferFloat32(img.Image image) {
-    return [
-      List.generate(_inputSize, (y) {
-        return List.generate(_inputSize, (x) {
-          final pixel = image.getPixel(x, y);
-          return [
-            (pixel.r - 127.5) / 127.5,
-            (pixel.g - 127.5) / 127.5,
-            (pixel.b - 127.5) / 127.5,
-          ];
-        });
-      }),
-    ];
   }
 
   static void liberar() {

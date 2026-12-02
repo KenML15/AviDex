@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../core/theme/app_theme.dart';
 import '../core/services/locale_service.dart';
 import 'home_screen.dart';
@@ -50,8 +51,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           height: 68,
           destinations: [
             NavigationDestination(
-              icon: const Icon(Icons.catching_pokemon_outlined),
-              selectedIcon: Icon(Icons.catching_pokemon, color: accentColor),
+              icon: const Icon(Icons.menu_book_outlined),
+              selectedIcon: Icon(
+                Icons.auto_stories_rounded,
+                color: accentColor,
+              ),
               label: LocaleService.t('tab_avidex'),
             ),
             NavigationDestination(
@@ -61,7 +65,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             ),
             NavigationDestination(
               icon: const Icon(Icons.emoji_events_outlined),
-              selectedIcon: Icon(Icons.emoji_events_rounded, color: accentColor),
+              selectedIcon: Icon(
+                Icons.emoji_events_rounded,
+                color: accentColor,
+              ),
               label: LocaleService.t('tab_medallero'),
             ),
             NavigationDestination(
