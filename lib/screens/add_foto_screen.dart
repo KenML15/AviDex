@@ -176,255 +176,274 @@ class _AddFotoScreenState extends State<AddFotoScreen> {
               : 'Registrar ${_especieActual.nombreComun}',
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Vista previa de la foto
-              GestureDetector(
-                onTap: () => _seleccionarImagen(ImageSource.gallery),
-                child: Container(
-                  height: 230,
-                  decoration: BoxDecoration(
-                    color: AppTheme.elevatedColor(context),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: esOscuro ? Colors.white12 : Colors.grey.shade400,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Vista previa de la foto
+                GestureDetector(
+                  onTap: () => _seleccionarImagen(ImageSource.gallery),
+                  child: Container(
+                    height: 230,
+                    decoration: BoxDecoration(
+                      color: AppTheme.elevatedColor(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: esOscuro ? Colors.white12 : Colors.grey.shade400,
+                      ),
                     ),
-                  ),
-                  child: _imagenSeleccionada != null
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(15),
-                          child: Image.file(
-                            _imagenSeleccionada!,
-                            fit: BoxFit.cover,
-                          ),
-                        )
-                      : Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.add_a_photo,
-                              size: 48,
-                              color: AppTheme.secondaryText(context),
+                    child: _imagenSeleccionada != null
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(15),
+                            child: Image.file(
+                              _imagenSeleccionada!,
+                              fit: BoxFit.cover,
                             ),
-                            const SizedBox(height: 8),
+                          )
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.add_a_photo,
+                                size: 48,
+                                color: AppTheme.secondaryText(context),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                esIngles
+                                    ? 'Tap to pick a photo from gallery'
+                                    : 'Toca para elegir una foto de la galería',
+                                style: TextStyle(
+                                  color: AppTheme.secondaryText(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // Botones Galería / Cámara
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            _seleccionarImagen(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library),
+                        label: Text(esIngles ? 'Gallery' : 'Galería'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _seleccionarImagen(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt),
+                        label: Text(esIngles ? 'Camera' : 'Cámara'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // Sugerencias de Identificación IA (Top 3)
+                SugerenciasIaCard(
+                  analizando: _analizandoIa,
+                  sugerencias: _sugerenciasIa,
+                  especieSeleccionada: _especieActual,
+                  onSeleccionarEspecie: (nuevaEspecie) {
+                    setState(() => _especieActual = nuevaEspecie);
+                  },
+                ),
+
+                // Tarjeta de metadatos EXIF detectados automáticamente
+                if (_datosExif != null && _tieneAlgunDatoExif(_datosExif!))
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: accentColor.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.camera, size: 18, color: accentColor),
+                            const SizedBox(width: 6),
                             Text(
                               esIngles
-                                  ? 'Tap to pick a photo from gallery'
-                                  : 'Toca para elegir una foto de la galería',
+                                  ? 'EXIF metadata detected'
+                                  : 'Datos EXIF detectados',
                               style: TextStyle(
-                                color: AppTheme.secondaryText(context),
+                                fontWeight: FontWeight.bold,
+                                color: accentColor,
                               ),
                             ),
                           ],
                         ),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Botones Galería / Cámara
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _seleccionarImagen(ImageSource.gallery),
-                      icon: const Icon(Icons.photo_library),
-                      label: Text(esIngles ? 'Gallery' : 'Galería'),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            if (_datosExif!.camaraModelo != null)
+                              _buildExifChip(
+                                  context, _datosExif!.camaraModelo!),
+                            if (_datosExif!.distanciaFocal != null)
+                              _buildExifChip(
+                                  context, _datosExif!.distanciaFocal!),
+                            if (_datosExif!.apertura != null)
+                              _buildExifChip(context, _datosExif!.apertura!),
+                            if (_datosExif!.velocidad != null)
+                              _buildExifChip(context, _datosExif!.velocidad!),
+                            if (_datosExif!.iso != null)
+                              _buildExifChip(context, _datosExif!.iso!),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _seleccionarImagen(ImageSource.camera),
-                      icon: const Icon(Icons.camera_alt),
-                      label: Text(esIngles ? 'Camera' : 'Cámara'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
 
-              // Sugerencias de Identificación IA Offline (Top 3)
-              SugerenciasIaCard(
-                analizando: _analizandoIa,
-                sugerencias: _sugerenciasIa,
-                especieSeleccionada: _especieActual,
-                onSeleccionarEspecie: (nuevaEspecie) {
-                  setState(() => _especieActual = nuevaEspecie);
-                },
-              ),
-
-              // Tarjeta de metadatos EXIF detectados automáticamente
-              if (_datosExif != null && _tieneAlgunDatoExif(_datosExif!))
-                Container(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: accentColor.withValues(alpha: 0.45),
-                    ),
+                // Lugar del avistamiento
+                TextFormField(
+                  controller: _lugarController,
+                  style: TextStyle(color: AppTheme.primaryText(context)),
+                  decoration: InputDecoration(
+                    labelText: esIngles
+                        ? 'Sighting location *'
+                        : 'Lugar del avistamiento *',
+                    hintText: 'Ej: Parque Nacional Tapantí, Cartago',
+                    prefixIcon: const Icon(Icons.location_on),
+                    border: const OutlineInputBorder(),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.camera, size: 18, color: accentColor),
-                          const SizedBox(width: 6),
-                          Text(
-                            esIngles
-                                ? 'EXIF metadata detected'
-                                : 'Datos EXIF detectados',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: accentColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          if (_datosExif!.camaraModelo != null)
-                            _buildExifChip(context, _datosExif!.camaraModelo!),
-                          if (_datosExif!.distanciaFocal != null)
-                            _buildExifChip(
-                                context, _datosExif!.distanciaFocal!),
-                          if (_datosExif!.apertura != null)
-                            _buildExifChip(context, _datosExif!.apertura!),
-                          if (_datosExif!.velocidad != null)
-                            _buildExifChip(context, _datosExif!.velocidad!),
-                          if (_datosExif!.iso != null)
-                            _buildExifChip(context, _datosExif!.iso!),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-              // Lugar del avistamiento
-              TextFormField(
-                controller: _lugarController,
-                style: TextStyle(color: AppTheme.primaryText(context)),
-                decoration: InputDecoration(
-                  labelText: esIngles
-                      ? 'Sighting location *'
-                      : 'Lugar del avistamiento *',
-                  hintText: 'Ej: Parque Nacional Tapantí, Cartago',
-                  prefixIcon: const Icon(Icons.location_on),
-                  border: const OutlineInputBorder(),
-                ),
-                validator: (val) => (val == null || val.trim().isEmpty)
-                    ? (esIngles
-                        ? 'Enter the sighting location'
-                        : 'Ingresa el lugar del avistamiento')
-                    : null,
-              ),
-              const SizedBox(height: 8),
-
-              // Botón para fijar pin exacto en el mapa
-              OutlinedButton.icon(
-                onPressed: _abrirSelectorMapa,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 11),
-                  side: BorderSide(
-                    color: _latitud != null
-                        ? accentColor
-                        : (esOscuro ? Colors.white24 : Colors.grey.shade400),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: Icon(
-                  _latitud != null
-                      ? Icons.check_circle_rounded
-                      : Icons.pin_drop_rounded,
-                  color: _latitud != null ? accentColor : AppTheme.pokedexRed,
-                ),
-                label: Text(
-                  _latitud != null
+                  validator: (val) => (val == null || val.trim().isEmpty)
                       ? (esIngles
-                          ? 'Map pin set (${_latitud!.toStringAsFixed(4)}, ${_longitud!.toStringAsFixed(4)})'
-                          : 'Pin fijado en mapa (${_latitud!.toStringAsFixed(4)}, ${_longitud!.toStringAsFixed(4)})')
-                      : (esIngles
-                          ? 'Drop exact pin on map'
-                          : 'Marcar punto exacto en el mapa'),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: _latitud != null
-                        ? accentColor
-                        : AppTheme.primaryText(context),
+                          ? 'Enter the sighting location'
+                          : 'Ingresa el lugar del avistamiento')
+                      : null,
+                ),
+                const SizedBox(height: 8),
+
+                // Botón para fijar pin exacto en el mapa
+                OutlinedButton.icon(
+                  onPressed: _abrirSelectorMapa,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    side: BorderSide(
+                      color: _latitud != null
+                          ? accentColor
+                          : (esOscuro ? Colors.white24 : Colors.grey.shade400),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: Icon(
+                    _latitud != null
+                        ? Icons.check_circle_rounded
+                        : Icons.pin_drop_rounded,
+                    color: _latitud != null ? accentColor : AppTheme.pokedexRed,
+                  ),
+                  label: Text(
+                    _latitud != null
+                        ? (esIngles
+                            ? 'Map pin set (${_latitud!.toStringAsFixed(4)}, ${_longitud!.toStringAsFixed(4)})'
+                            : 'Pin fijado en mapa (${_latitud!.toStringAsFixed(4)}, ${_longitud!.toStringAsFixed(4)})')
+                        : (esIngles
+                            ? 'Drop exact pin on map'
+                            : 'Marcar punto exacto en el mapa'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: _latitud != null
+                          ? accentColor
+                          : AppTheme.primaryText(context),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              // Fecha
-              TextFormField(
-                controller: _fechaController,
-                style: TextStyle(color: AppTheme.primaryText(context)),
-                decoration: InputDecoration(
-                  labelText:
-                      esIngles ? 'Capture date *' : 'Fecha de captura *',
-                  prefixIcon: const Icon(Icons.calendar_today),
-                  border: const OutlineInputBorder(),
+                // Fecha
+                TextFormField(
+                  controller: _fechaController,
+                  style: TextStyle(color: AppTheme.primaryText(context)),
+                  decoration: InputDecoration(
+                    labelText:
+                        esIngles ? 'Capture date *' : 'Fecha de captura *',
+                    prefixIcon: const Icon(Icons.calendar_today),
+                    border: const OutlineInputBorder(),
+                  ),
+                  validator: (val) => (val == null || val.trim().isEmpty)
+                      ? (esIngles ? 'Enter the date' : 'Ingresa la fecha')
+                      : null,
                 ),
-                validator: (val) => (val == null || val.trim().isEmpty)
-                    ? (esIngles ? 'Enter the date' : 'Ingresa la fecha')
-                    : null,
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              // Notas de campo
-              TextFormField(
-                controller: _notasController,
-                maxLines: 3,
-                style: TextStyle(color: AppTheme.primaryText(context)),
-                decoration: InputDecoration(
-                  labelText: esIngles
-                      ? 'Field notes (optional)'
-                      : 'Notas de campo (opcional)',
-                  hintText: esIngles
-                      ? 'Behavior, elevation, weather, lens used...'
-                      : 'Comportamiento, altitud, clima, lente utilizado...',
-                  prefixIcon: const Icon(Icons.notes),
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              ElevatedButton.icon(
-                onPressed: _guardando ? null : _guardarAvistamiento,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accentColor,
-                  foregroundColor:
-                      esOscuro ? const Color(0xFF0B0F12) : Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                // Notas de campo
+                TextFormField(
+                  controller: _notasController,
+                  maxLines: 3,
+                  style: TextStyle(color: AppTheme.primaryText(context)),
+                  decoration: InputDecoration(
+                    labelText: esIngles
+                        ? 'Field notes (optional)'
+                        : 'Notas de campo (opcional)',
+                    hintText: esIngles
+                        ? 'Behavior, elevation, weather, lens used...'
+                        : 'Comportamiento, altitud, clima, lente utilizado...',
+                    prefixIcon: const Icon(Icons.notes),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
-                icon: const Icon(Icons.check_circle),
-                label: Text(
-                  _guardando
-                      ? (esIngles ? 'Saving...' : 'Guardando...')
-                      : (esIngles
-                          ? 'Save & Unlock in Avidex'
-                          : 'Guardar y Desbloquear en Avidex'),
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.bold),
-                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          decoration: BoxDecoration(
+            color: AppTheme.cardColor(context),
+            border: Border(
+              top: BorderSide(
+                color: esOscuro ? Colors.white10 : Colors.black12,
+                width: 0.8,
               ),
-            ],
+            ),
+          ),
+          child: ElevatedButton.icon(
+            onPressed: _guardando ? null : _guardarAvistamiento,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: accentColor,
+              foregroundColor:
+                  esOscuro ? const Color(0xFF0B0F12) : Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.check_circle),
+            label: Text(
+              _guardando
+                  ? (esIngles ? 'Saving...' : 'Guardando...')
+                  : (esIngles
+                      ? 'Save & Unlock in Avidex'
+                      : 'Guardar y Desbloquear en Avidex'),
+              style:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
           ),
         ),
       ),
