@@ -30,7 +30,7 @@ class _AddFotoScreenState extends State<AddFotoScreen> {
   late Especie _especieActual;
   File? _imagenSeleccionada;
   DatosExifExtraidos? _datosExif;
-  List<PrediccionEspecie> _sugerenciasIa = [];
+  ResultadoClasificacion? _resultadoIa;
   bool _analizandoIa = false;
   double? _latitud;
   double? _longitud;
@@ -69,20 +69,20 @@ class _AddFotoScreenState extends State<AddFotoScreen> {
       _imagenSeleccionada = file;
       _datosExif = exif;
       _analizandoIa = true;
-      _sugerenciasIa = [];
+      _resultadoIa = null;
       if (exif.fechaOriginal != null && exif.fechaOriginal!.isNotEmpty) {
         _fechaController.text = exif.fechaOriginal!;
       }
     });
 
     try {
-      final predicciones = await BirdClassifierService.clasificarTop3(
+      final resultado = await BirdClassifierService.clasificarTop3(
         file,
         especieBase: _especieActual,
       );
       if (mounted) {
         setState(() {
-          _sugerenciasIa = predicciones;
+          _resultadoIa = resultado;
         });
       }
     } finally {
@@ -255,7 +255,8 @@ class _AddFotoScreenState extends State<AddFotoScreen> {
                 // Sugerencias de Identificación IA (Top 3)
                 SugerenciasIaCard(
                   analizando: _analizandoIa,
-                  sugerencias: _sugerenciasIa,
+                  fotoSeleccionada: _imagenSeleccionada != null,
+                  resultado: _resultadoIa,
                   especieSeleccionada: _especieActual,
                   onSeleccionarEspecie: (nuevaEspecie) {
                     setState(() => _especieActual = nuevaEspecie);

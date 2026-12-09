@@ -46,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
+    if (!mounted) return;
     setState(() {
       _todasLasEspecies = especies;
       _cargando = false;
@@ -95,13 +96,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _generarRespaldo() async {
     if (_exportando) return;
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _exportando = true);
 
     try {
       await BackupService.exportarYCompartirRespaldo();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(content: Text('Error: $e')),
         );
       }
@@ -216,25 +218,48 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (opcion == 'exportar') {
                   await _generarRespaldo();
                 } else if (opcion == 'importar') {
+                  final messenger = ScaffoldMessenger.of(context);
                   setState(() => _exportando = true);
                   try {
-                    final cantidad = await BackupService.importarRespaldoZip();
-                    if (cantidad >= 0 && mounted) {
+                    final res = await BackupService.importarRespaldoZip();
+                    if (!res.cancelado && mounted) {
                       await _cargarDatos();
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      if (!mounted) return;
+                      final partes = <String>[
+                        esIngles
+                            ? '${res.restaurados} imported'
+                            : '${res.restaurados} importados',
+                        if (res.omitidosDuplicados > 0)
+                          esIngles
+                              ? '${res.omitidosDuplicados} duplicates skipped'
+                              : '${res.omitidosDuplicados} duplicados omitidos',
+                        if (res.sinFoto > 0)
+                          esIngles
+                              ? '${res.sinFoto} without photo'
+                              : '${res.sinFoto} sin foto',
+                      ];
+                      messenger.showSnackBar(
                         SnackBar(
+                          duration: const Duration(seconds: 4),
                           content: Text(
                             esIngles
-                                ? 'Backup restored ($cantidad sightings imported)'
-                                : 'Respaldo restaurado ($cantidad avistamientos importados)',
+                                ? 'Backup restored: ${partes.join(' · ')}'
+                                : 'Respaldo restaurado: ${partes.join(' · ')}',
                           ),
                         ),
                       );
                     }
                   } catch (e) {
                     if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Error: $e')),
+                      messenger.showSnackBar(
+                        SnackBar(
+                          backgroundColor: Colors.red.shade700,
+                          content: Text(
+                            esIngles
+                                ? 'Restore failed: $e'
+                                : 'Error al restaurar: $e',
+                          ),
+                        ),
                       );
                     }
                   } finally {

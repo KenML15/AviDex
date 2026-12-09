@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/especie.dart';
 import '../models/avistamiento.dart';
 import '../data/database/database_helper.dart';
+import '../core/services/bird_classifier_service.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/desbloqueo_dialog.dart';
 import 'add_foto_screen.dart';
@@ -21,6 +22,7 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
   List<Avistamiento> _avistamientos = [];
   bool _cargando = true;
   bool _huboCambios = false;
+  bool? _soportaIa;
   late String _rarezaActual;
 
   @override
@@ -28,12 +30,23 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
     super.initState();
     _rarezaActual = widget.especie.rareza;
     _cargarAvistamientos();
+    _verificarSoporteIa();
+  }
+
+  Future<void> _verificarSoporteIa() async {
+    final soporta = await BirdClassifierService.soportaEspecie(
+      widget.especie.nombreCientifico,
+    );
+    if (mounted) {
+      setState(() => _soportaIa = soporta);
+    }
   }
 
   Future<void> _cargarAvistamientos() async {
     if (widget.especie.id == null) return;
     final lista = await DatabaseHelper.instance
         .getAvistamientosPorEspecie(widget.especie.id!);
+    if (!mounted) return;
     setState(() {
       _avistamientos = lista;
       _cargando = false;
@@ -80,6 +93,9 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
   }
 
   void _abrirVisor(Avistamiento item) {
+    final archivo = File(item.rutaFotoLocal);
+    if (item.rutaFotoLocal.isEmpty || !archivo.existsSync()) return;
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -97,7 +113,7 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminar captura'),
         content:
-            const Text('¿Seguro que deseas borrar esta foto de tu colección?'),
+            const Text('¿Seguro que deseas borrar este registro de tu colección?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -115,9 +131,11 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
     if (confirmar == true && item.id != null && widget.especie.id != null) {
       await DatabaseHelper.instance
           .eliminarAvistamiento(item.id!, widget.especie.id!);
-      final archivo = File(item.rutaFotoLocal);
-      if (await archivo.exists()) {
-        await archivo.delete();
+      if (item.rutaFotoLocal.isNotEmpty) {
+        final archivo = File(item.rutaFotoLocal);
+        if (await archivo.exists()) {
+          await archivo.delete();
+        }
       }
       _huboCambios = true;
       _cargarAvistamientos();
@@ -130,6 +148,13 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
     final bool desbloqueada = _avistamientos.isNotEmpty;
     final Color colorRareza = Especie.colorPorRareza(_rarezaActual);
     final int estrellas = Especie.estrellasPorRareza(_rarezaActual);
+
+    final habitatTexto = widget.especie.habitat.trim().isEmpty
+        ? 'Costa Rica (distribución nacional registrada)'
+        : widget.especie.habitat.trim();
+    final descripcionTexto = widget.especie.descripcion.trim().isEmpty
+        ? 'Especie perteneciente a la familia ${widget.especie.familia} registrada en el catálogo ornitológico de Costa Rica.'
+        : widget.especie.descripcion.trim();
 
     return PopScope(
       canPop: false,
@@ -267,6 +292,44 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
                                   : AppTheme.forestGreen,
                             ),
                           ),
+                          if (_soportaIa != null) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppTheme.elevatedColor(context),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _soportaIa!
+                                        ? Icons.auto_awesome_rounded
+                                        : Icons.edit_note_rounded,
+                                    size: 14,
+                                    color: _soportaIa!
+                                        ? (esOscuro
+                                            ? AppTheme.emeraldAccent
+                                            : AppTheme.forestGreen)
+                                        : AppTheme.secondaryText(context),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    _soportaIa!
+                                        ? 'Reconocimiento visual IA activo'
+                                        : 'Registro manual (fuera del modelo visual)',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.secondaryText(context),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           Divider(
                             color: esOscuro
@@ -285,11 +348,11 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
                             context,
                             Icons.forest_rounded,
                             'Hábitat',
-                            widget.especie.habitat,
+                            habitatTexto,
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            widget.especie.descripcion,
+                            descripcionTexto,
                             style: TextStyle(
                               fontSize: 13.5,
                               height: 1.45,
@@ -423,6 +486,10 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
     final bool esPortada =
         _avistamientos.isNotEmpty && _avistamientos.first.id == item.id;
 
+    final archivoFoto = File(item.rutaFotoLocal);
+    final tieneFoto =
+        item.rutaFotoLocal.isNotEmpty && archivoFoto.existsSync();
+
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
@@ -441,19 +508,44 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GestureDetector(
-            onTap: () => _abrirVisor(item),
+            onTap: tieneFoto ? () => _abrirVisor(item) : null,
             child: ClipRRect(
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(20)),
               child: Stack(
                 children: [
-                  Image.file(
-                    File(item.rutaFotoLocal),
-                    height: 210,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
-                  if (esPortada)
+                  if (tieneFoto)
+                    Image.file(
+                      archivoFoto,
+                      height: 210,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    )
+                  else
+                    Container(
+                      height: 155,
+                      width: double.infinity,
+                      color: AppTheme.elevatedColor(context),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.image_not_supported_outlined,
+                            size: 36,
+                            color: AppTheme.secondaryText(context),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Registro restaurado sin fotografía',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.secondaryText(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (esPortada && tieneFoto)
                     Positioned(
                       left: 10,
                       top: 10,
@@ -483,30 +575,32 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
                         ),
                       ),
                     ),
-                  Positioned(
-                    right: 10,
-                    bottom: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.zoom_in_rounded,
-                              color: Colors.white, size: 16),
-                          SizedBox(width: 4),
-                          Text(
-                            'Ampliar',
-                            style: TextStyle(color: Colors.white, fontSize: 11),
-                          ),
-                        ],
+                  if (tieneFoto)
+                    Positioned(
+                      right: 10,
+                      bottom: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.zoom_in_rounded,
+                                color: Colors.white, size: 16),
+                            SizedBox(width: 4),
+                            Text(
+                              'Ampliar',
+                              style:
+                                  TextStyle(color: Colors.white, fontSize: 11),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -552,7 +646,7 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
                         ),
                       ),
                     ),
-                    if (!esPortada)
+                    if (!esPortada && tieneFoto)
                       IconButton(
                         tooltip: 'Usar como foto de portada',
                         icon: const Icon(Icons.star_border_rounded,

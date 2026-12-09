@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
@@ -17,6 +16,21 @@ class PrediccionEspecie {
   });
 
   int get porcentaje => (confianza * 100).round().clamp(1, 99);
+  bool get esBajaConfianza => confianza < 0.35;
+}
+
+class ResultadoClasificacion {
+  final List<PrediccionEspecie> predicciones;
+  final bool modeloDisponible;
+  final bool especieBaseEnModelo;
+
+  const ResultadoClasificacion({
+    required this.predicciones,
+    required this.modeloDisponible,
+    required this.especieBaseEnModelo,
+  });
+
+  bool get tieneResultados => predicciones.isNotEmpty;
 }
 
 /// Función aislada para decodificar y redimensionar sin congelar la UI
@@ -47,10 +61,12 @@ Uint8List? _preprocesarImagenIsolate(Uint8List bytes) {
 class BirdClassifierService {
   static Interpreter? _interpreter;
   static List<String> _etiquetas = [];
+  static Set<String> _etiquetasNormalizadas = {};
   static bool _modeloDisponible = true;
 
   static const String _modelAsset = 'assets/ml/bird_classifier.tflite';
   static const String _labelsAsset = 'assets/ml/labels.txt';
+  static const double _umbralMinimoCandidato = 0.05;
 
   static Future<bool> inicializar() async {
     if (_interpreter != null && _etiquetas.isNotEmpty) return true;
@@ -67,6 +83,8 @@ class BirdClassifierService {
           .where((linea) => linea.isNotEmpty)
           .toList();
 
+      _etiquetasNormalizadas = _etiquetas.map(_limpiarEtiqueta).toSet();
+
       return _etiquetas.isNotEmpty;
     } catch (e) {
       debugPrint('Error inicializando TFLite: $e');
@@ -75,101 +93,107 @@ class BirdClassifierService {
     }
   }
 
-  static Future<List<PrediccionEspecie>> clasificarTop3(
+  /// Indica si el nombre científico está dentro de las clases entrenadas del modelo
+  static Future<bool> soportaEspecie(String nombreCientifico) async {
+    await inicializar();
+    return _etiquetasNormalizadas.contains(
+      nombreCientifico.toLowerCase().trim(),
+    );
+  }
+
+  static Future<ResultadoClasificacion> clasificarTop3(
     File imagenFile, {
     Especie? especieBase,
   }) async {
     try {
       final especiesCatalogo = await DatabaseHelper.instance.getAllEspecies();
-      if (especiesCatalogo.isEmpty) return [];
-
       final listo = await inicializar();
-      if (listo && _interpreter != null) {
-        final bytes = await imagenFile.readAsBytes();
-        final rgbBytes = await compute(_preprocesarImagenIsolate, bytes);
+      final soportaBase = especieBase != null &&
+          _etiquetasNormalizadas.contains(
+            especieBase.nombreCientifico.toLowerCase().trim(),
+          );
 
-        if (rgbBytes != null) {
-          final inputTensor = _interpreter!.getInputTensor(0);
-          final outputTensor = _interpreter!.getOutputTensor(0);
-          final esQuantized = inputTensor.type == TensorType.uint8;
-          final numClases = outputTensor.shape.last;
+      if (!listo || _interpreter == null || especiesCatalogo.isEmpty) {
+        return ResultadoClasificacion(
+          predicciones: const [],
+          modeloDisponible: listo,
+          especieBaseEnModelo: soportaBase,
+        );
+      }
 
-          // Forma exacta [1, 224, 224, 3]
-          final Object inputBuffer = esQuantized
-              ? rgbBytes.reshape([1, 224, 224, 3])
-              : Float32List.fromList(
-                  rgbBytes.map((v) => (v - 127.5) / 127.5).toList(),
-                ).reshape([1, 224, 224, 3]);
+      final bytes = await imagenFile.readAsBytes();
+      final rgbBytes = await compute(_preprocesarImagenIsolate, bytes);
 
-          // Forma exacta [1, numClases]
-          final Object outputBuffer = esQuantized
-              ? Uint8List(numClases).reshape([1, numClases])
-              : Float32List(numClases).reshape([1, numClases]);
+      if (rgbBytes == null) {
+        return ResultadoClasificacion(
+          predicciones: const [],
+          modeloDisponible: true,
+          especieBaseEnModelo: soportaBase,
+        );
+      }
 
-          _interpreter!.run(inputBuffer, outputBuffer);
+      final inputTensor = _interpreter!.getInputTensor(0);
+      final outputTensor = _interpreter!.getOutputTensor(0);
+      final esQuantized = inputTensor.type == TensorType.uint8;
+      final numClases = outputTensor.shape.last;
 
-          final List<double> probabilidades = esQuantized
-              ? (outputBuffer as List)[0]
-                  .map<double>((v) => (v as int) / 255.0)
-                  .toList()
-              : List<double>.from((outputBuffer as List)[0]);
+      final Object inputBuffer = esQuantized
+          ? rgbBytes.reshape([1, 224, 224, 3])
+          : Float32List.fromList(
+              rgbBytes.map((v) => (v - 127.5) / 127.5).toList(),
+            ).reshape([1, 224, 224, 3]);
 
-          final Map<String, Especie> indicePorCientifico = {
-            for (final esp in especiesCatalogo)
-              esp.nombreCientifico.toLowerCase().trim(): esp,
-          };
+      final Object outputBuffer = esQuantized
+          ? Uint8List(numClases).reshape([1, numClases])
+          : Float32List(numClases).reshape([1, numClases]);
 
-          final List<PrediccionEspecie> coincidencias = [];
-          final int limite = probabilidades.length < _etiquetas.length
-              ? probabilidades.length
-              : _etiquetas.length;
+      _interpreter!.run(inputBuffer, outputBuffer);
 
-          for (int i = 0; i < limite; i++) {
-            final score = probabilidades[i];
-            if (score < 0.01) continue;
+      final List<double> probabilidades = esQuantized
+          ? (outputBuffer as List)[0]
+              .map<double>((v) => (v as int) / 255.0)
+              .toList()
+          : List<double>.from((outputBuffer as List)[0]);
 
-            final etiquetaCientifica = _limpiarEtiqueta(_etiquetas[i]);
-            final especieMatch = indicePorCientifico[etiquetaCientifica];
+      final Map<String, Especie> indicePorCientifico = {
+        for (final esp in especiesCatalogo)
+          esp.nombreCientifico.toLowerCase().trim(): esp,
+      };
 
-            if (especieMatch != null) {
-              coincidencias.add(
-                PrediccionEspecie(especie: especieMatch, confianza: score),
-              );
-            }
-          }
+      final List<PrediccionEspecie> coincidencias = [];
+      final int limite = probabilidades.length < _etiquetas.length
+          ? probabilidades.length
+          : _etiquetas.length;
 
-          if (coincidencias.isNotEmpty) {
-            coincidencias.sort((a, b) => b.confianza.compareTo(a.confianza));
-            return coincidencias.take(3).toList();
-          }
+      for (int i = 0; i < limite; i++) {
+        final score = probabilidades[i];
+        if (score < _umbralMinimoCandidato) continue;
+
+        final etiquetaCientifica = _limpiarEtiqueta(_etiquetas[i]);
+        final especieMatch = indicePorCientifico[etiquetaCientifica];
+
+        if (especieMatch != null) {
+          coincidencias.add(
+            PrediccionEspecie(especie: especieMatch, confianza: score),
+          );
         }
       }
 
-      return _respaldoTaxonomico(especiesCatalogo, especieBase);
+      coincidencias.sort((a, b) => b.confianza.compareTo(a.confianza));
+
+      return ResultadoClasificacion(
+        predicciones: coincidencias.take(3).toList(),
+        modeloDisponible: true,
+        especieBaseEnModelo: soportaBase,
+      );
     } catch (e) {
       debugPrint('Error durante inferencia TFLite: $e');
-      final especiesCatalogo = await DatabaseHelper.instance.getAllEspecies();
-      return _respaldoTaxonomico(especiesCatalogo, especieBase);
+      return const ResultadoClasificacion(
+        predicciones: [],
+        modeloDisponible: false,
+        especieBaseEnModelo: false,
+      );
     }
-  }
-
-  static List<PrediccionEspecie> _respaldoTaxonomico(
-    List<Especie> catalogo,
-    Especie? base,
-  ) {
-    if (base == null) return [];
-    final similares = catalogo
-        .where((e) => e.id != base.id && e.familia == base.familia)
-        .take(2)
-        .toList();
-
-    return [
-      PrediccionEspecie(especie: base, confianza: 0.85),
-      if (similares.isNotEmpty)
-        PrediccionEspecie(especie: similares[0], confianza: 0.10),
-      if (similares.length > 1)
-        PrediccionEspecie(especie: similares[1], confianza: 0.05),
-    ];
   }
 
   static String _limpiarEtiqueta(String raw) {

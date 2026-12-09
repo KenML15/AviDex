@@ -6,21 +6,23 @@ import '../models/especie.dart';
 
 class SugerenciasIaCard extends StatelessWidget {
   final bool analizando;
-  final List<PrediccionEspecie> sugerencias;
+  final bool fotoSeleccionada;
+  final ResultadoClasificacion? resultado;
   final Especie especieSeleccionada;
   final ValueChanged<Especie> onSeleccionarEspecie;
 
   const SugerenciasIaCard({
     super.key,
     required this.analizando,
-    required this.sugerencias,
+    required this.fotoSeleccionada,
+    required this.resultado,
     required this.especieSeleccionada,
     required this.onSeleccionarEspecie,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (!analizando && sugerencias.isEmpty) {
+    if (!analizando && !fotoSeleccionada) {
       return const SizedBox.shrink();
     }
 
@@ -28,6 +30,9 @@ class SugerenciasIaCard extends StatelessWidget {
     final esIngles = LocaleService.esIngles;
     final accentColor =
         esOscuro ? AppTheme.emeraldAccent : AppTheme.pokedexRed;
+    final sugerencias = resultado?.predicciones ?? const [];
+    final bajaConfianzaGeneral =
+        sugerencias.isNotEmpty && sugerencias.first.esBajaConfianza;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -47,14 +52,16 @@ class SugerenciasIaCard extends StatelessWidget {
             children: [
               Icon(Icons.auto_awesome_rounded, size: 18, color: accentColor),
               const SizedBox(width: 6),
-              Text(
-                esIngles
-                    ? 'Offline AI Identification (Top 3)'
-                    : 'Identificación IA Offline (Top 3)',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                  color: AppTheme.primaryText(context),
+              Expanded(
+                child: Text(
+                  esIngles
+                      ? 'Instant AI Identification (Top 3)'
+                      : 'Identificación IA Instantánea (Top 3)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    color: AppTheme.primaryText(context),
+                  ),
                 ),
               ),
             ],
@@ -83,12 +90,64 @@ class SugerenciasIaCard extends StatelessWidget {
                 ),
               ],
             )
-          else
+          else if (sugerencias.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: AppTheme.elevatedColor(context),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: Colors.amber.shade700,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      (resultado != null && !resultado!.especieBaseEnModelo)
+                          ? (esIngles
+                              ? 'This species is outside the 364-species AI vision model. Your manual selection (${especieSeleccionada.nombreComun}) will be kept.'
+                              : 'Esta especie aún no está cubierta por el modelo visual (364 especies). Se mantendrá tu selección manual (${especieSeleccionada.nombreComun}).')
+                          : (esIngles
+                              ? 'No conclusive AI match found for this photo. Verify manually before saving.'
+                              : 'No se encontró una coincidencia concluyente en esta foto. Verifica manualmente antes de guardar.'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: AppTheme.secondaryText(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            if (bajaConfianzaGeneral)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  esIngles
+                      ? 'Low visual confidence — please verify the species manually:'
+                      : 'Confianza visual baja — verifica la especie manualmente:',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.amber.shade700,
+                  ),
+                ),
+              ),
             ...sugerencias.asMap().entries.map((entry) {
               final rank = entry.key + 1;
               final item = entry.value;
               final esActual = item.especie.id == especieSeleccionada.id;
               final colorRareza = Especie.colorPorRareza(item.especie.rareza);
+              final badgeColor = item.esBajaConfianza
+                  ? Colors.amber.shade800
+                  : accentColor;
 
               return GestureDetector(
                 onTap: () => onSeleccionarEspecie(item.especie),
@@ -154,7 +213,7 @@ class SugerenciasIaCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: accentColor.withValues(alpha: 0.18),
+                          color: badgeColor.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -162,7 +221,7 @@ class SugerenciasIaCard extends StatelessWidget {
                           style: TextStyle(
                             fontWeight: FontWeight.w900,
                             fontSize: 12,
-                            color: accentColor,
+                            color: badgeColor,
                           ),
                         ),
                       ),
@@ -181,6 +240,7 @@ class SugerenciasIaCard extends StatelessWidget {
                 ),
               );
             }),
+          ],
         ],
       ),
     );

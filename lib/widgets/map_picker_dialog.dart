@@ -198,7 +198,7 @@ class _MapPickerDialogState extends State<MapPickerDialog> {
                     TileLayer(
                       urlTemplate:
                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.kenneth.avidex',
+                      userAgentPackageName: 'com.kennethmiranda.avidex',
                     ),
                     MarkerLayer(
                       markers: [
@@ -212,6 +212,12 @@ class _MapPickerDialogState extends State<MapPickerDialog> {
                             size: 46,
                           ),
                         ),
+                      ],
+                    ),
+                    RichAttributionWidget(
+                      alignment: AttributionAlignment.bottomLeft,
+                      attributions: const [
+                        TextSourceAttribution('OpenStreetMap contributors'),
                       ],
                     ),
                   ],
@@ -258,40 +264,43 @@ class _MapPickerDialogState extends State<MapPickerDialog> {
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppTheme.cardColor(context),
-              border: Border(
-                top: BorderSide(
-                  color: esOscuro ? Colors.white10 : Colors.grey.shade300,
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppTheme.cardColor(context),
+                border: Border(
+                  top: BorderSide(
+                    color: esOscuro ? Colors.white10 : Colors.grey.shade300,
+                  ),
                 ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: _nombreController,
-                  style: TextStyle(color: AppTheme.primaryText(context)),
-                  decoration: InputDecoration(
-                    labelText: LocaleService.t('nombre_lugar'),
-                    prefixIcon: const Icon(Icons.edit_location_alt_rounded),
-                    isDense: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _nombreController,
+                    style: TextStyle(color: AppTheme.primaryText(context)),
+                    decoration: InputDecoration(
+                      labelText: LocaleService.t('nombre_lugar'),
+                      prefixIcon: const Icon(Icons.edit_location_alt_rounded),
+                      isDense: true,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'GPS: ${_puntoSeleccionado.latitude.toStringAsFixed(5)}, ${_puntoSeleccionado.longitude.toStringAsFixed(5)}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: esOscuro
-                        ? AppTheme.emeraldAccent
-                        : AppTheme.forestGreen,
+                  const SizedBox(height: 6),
+                  Text(
+                    'GPS: ${_puntoSeleccionado.latitude.toStringAsFixed(5)}, ${_puntoSeleccionado.longitude.toStringAsFixed(5)}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: esOscuro
+                          ? AppTheme.emeraldAccent
+                          : AppTheme.forestGreen,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
