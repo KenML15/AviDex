@@ -34,13 +34,13 @@ void main() {
       return null;
     });
 
+    await DatabaseHelper.resetDatabaseForTest();
     final dbPath = p.join(await getDatabasesPath(), 'avidex.db');
     await deleteDatabase(dbPath);
   });
 
   tearDown(() async {
-    final db = await DatabaseHelper.instance.database;
-    await db.close();
+    await DatabaseHelper.resetDatabaseForTest();
     if (await sandboxDir.exists()) {
       await sandboxDir.delete(recursive: true);
     }
@@ -186,5 +186,56 @@ void main() {
 
     final especiesDespues = await DatabaseHelper.instance.getAllEspecies();
     expect(especiesDespues.length, totalAntes);
+  });
+
+  test('5. Firma real del archivo prevalece sobre firma_foto alterada en JSON', () async {
+    final zip1 = crearZipRespaldo(
+      nombreZip: 'foto_original.zip',
+      fotos: {'foto.jpg': [1, 2, 3, 4]},
+      especiesJson: [
+        {
+          'numero_catalogo': '001',
+          'nombre_comun': 'Yigüirro',
+          'nombre_cientifico': 'Turdus grayi',
+          'familia': 'Turdidae',
+          'rareza': 'Común',
+          'avistamientos': [
+            {
+              'fecha_captura': '2026-12-10',
+              'lugar': 'Cachí, Cartago',
+              'archivo_foto': 'foto.jpg',
+              'firma_foto': 'firma_falsa_compartida',
+            }
+          ],
+        }
+      ],
+    );
+
+    final zip2 = crearZipRespaldo(
+      nombreZip: 'foto_distinta_misma_firma_json.zip',
+      fotos: {'foto.jpg': [9, 8, 7, 6, 5]},
+      especiesJson: [
+        {
+          'numero_catalogo': '001',
+          'nombre_comun': 'Yigüirro',
+          'nombre_cientifico': 'Turdus grayi',
+          'familia': 'Turdidae',
+          'rareza': 'Común',
+          'avistamientos': [
+            {
+              'fecha_captura': '2026-12-10',
+              'lugar': 'Cachí, Cartago',
+              'archivo_foto': 'foto.jpg',
+              'firma_foto': 'firma_falsa_compartida',
+            }
+          ],
+        }
+      ],
+    );
+
+    final r1 = await BackupService.importarDesdeArchivoZip(zip1);
+    final r2 = await BackupService.importarDesdeArchivoZip(zip2);
+    expect(r1.restaurados, 1);
+    expect(r2.restaurados, 1);
   });
 }

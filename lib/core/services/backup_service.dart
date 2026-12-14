@@ -346,11 +346,13 @@ class BackupService {
           final fotoTemp =
               nombreFoto.isNotEmpty ? fotosExtraidas[nombreFoto] : null;
 
-          String firmaFoto = avItem['firma_foto']?.toString() ?? '';
-          if (firmaFoto.isEmpty &&
-              fotoTemp != null &&
-              await fotoTemp.exists()) {
+          // Siempre valida la firma real del archivo extraído si existe en el ZIP;
+          // solo usa firma_foto del JSON como respaldo cuando no hay archivo físico.
+          String firmaFoto = '';
+          if (fotoTemp != null && await fotoTemp.exists()) {
             firmaFoto = await _firmaArchivo(fotoTemp);
+          } else {
+            firmaFoto = avItem['firma_foto']?.toString() ?? '';
           }
 
           final huella = _huellaAvistamiento(

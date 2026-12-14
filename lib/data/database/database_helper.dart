@@ -28,9 +28,19 @@ class DatabaseHelper {
   DatabaseHelper._init();
 
   Future<Database> get database async {
-    if (_database != null) return _database!;
+    if (_database != null && _database!.isOpen) return _database!;
     _database = await _initDB('avidex.db');
     return _database!;
+  }
+
+  /// Cierra y limpia la referencia singleton de base de datos (útil en pruebas)
+  static Future<void> resetDatabaseForTest() async {
+    if (_database != null) {
+      if (_database!.isOpen) {
+        await _database!.close();
+      }
+      _database = null;
+    }
   }
 
   Future<Database> _initDB(String filePath) async {
