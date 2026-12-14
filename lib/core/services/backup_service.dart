@@ -182,7 +182,12 @@ class BackupService {
       return const ResultadoImportacion(cancelado: true);
     }
 
-    final zipFile = File(resultado.files.single.path!);
+    return importarDesdeArchivoZip(File(resultado.files.single.path!));
+  }
+
+  static Future<ResultadoImportacion> importarDesdeArchivoZip(
+    File zipFile,
+  ) async {
     if (!await zipFile.exists()) {
       throw const FormatException('El archivo ZIP seleccionado no existe.');
     }
@@ -471,11 +476,15 @@ class BackupService {
     String? velocidad,
     String? iso,
   }) {
-    if (firmaFoto.isNotEmpty) {
-      return '$especieKey|foto:$firmaFoto|${fecha.trim()}';
-    }
     final latKey = lat != null ? lat.toStringAsFixed(5) : '';
     final lngKey = lng != null ? lng.toStringAsFixed(5) : '';
+    final baseContexto =
+        '$especieKey|${fecha.trim()}|${lugar.trim().toLowerCase()}|$latKey|$lngKey|${(notas ?? '').trim()}';
+
+    if (firmaFoto.isNotEmpty) {
+      return '$baseContexto|foto:$firmaFoto';
+    }
+
     final exifKey = [
       camara ?? '',
       focal ?? '',
@@ -484,7 +493,7 @@ class BackupService {
       iso ?? '',
     ].map((e) => e.trim().toLowerCase()).join(':');
 
-    return '$especieKey|${fecha.trim()}|${lugar.trim().toLowerCase()}|$latKey|$lngKey|${(notas ?? '').trim()}|$exifKey';
+    return '$baseContexto|exif:$exifKey';
   }
 
   static String _csvEscape(String value) {

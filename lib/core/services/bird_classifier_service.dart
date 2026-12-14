@@ -35,7 +35,7 @@ class ResultadoClasificacion {
   bool get tieneResultados => predicciones.isNotEmpty;
 }
 
-/// Función aislada para decodificar, redimensionar y validar detalle visual
+/// Función aislada para decodificar, redimensionar y validar contraste/detalle visual
 Uint8List? _preprocesarImagenIsolate(Uint8List bytes) {
   final original = img.decodeImage(bytes);
   if (original == null) return null;
@@ -77,9 +77,9 @@ Uint8List? _preprocesarImagenIsolate(Uint8List bytes) {
     }
   }
 
-  // Descarta imágenes sintéticas, bloques planos o capturas sin textura real
+  // Umbral conservador (6.5) para filtrar bloques planos sin bloquear aves lejanas o con poca luz
   final promedioGradiente = muestras > 0 ? sumaGradientes / muestras : 0.0;
-  if (promedioGradiente < 14.0) {
+  if (promedioGradiente < 6.5) {
     return Uint8List(0);
   }
 

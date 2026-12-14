@@ -110,8 +110,8 @@ class SugerenciasIaCard extends StatelessWidget {
                     child: Text(
                       (resultado?.imagenSinDetalle == true)
                           ? (esIngles
-                              ? 'Image has too little visual detail or looks synthetic. Please select the species manually.'
-                              : 'La imagen tiene muy poco detalle visual o no parece una fotografía real. Selecciona la especie manualmente.')
+                              ? 'Image contrast or visual detail is too low for automatic analysis. Please select the species manually.'
+                              : 'La imagen tiene muy bajo contraste o detalle visual para el análisis automático. Selecciona la especie manualmente.')
                           : (resultado != null &&
                                   !resultado!.especieBaseEnModelo)
                               ? (esIngles
