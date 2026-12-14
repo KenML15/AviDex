@@ -7,6 +7,20 @@ import 'package:path/path.dart';
 import '../../models/especie.dart';
 import '../../models/avistamiento.dart';
 
+class ItemAvistamientoRestaurar {
+  final Especie? especieNueva;
+  final int? especieExistenteId;
+  final String? rarezaActualizada;
+  final Avistamiento avistamiento;
+
+  const ItemAvistamientoRestaurar({
+    this.especieNueva,
+    this.especieExistenteId,
+    this.rarezaActualizada,
+    required this.avistamiento,
+  });
+}
+
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
@@ -104,7 +118,7 @@ class DatabaseHelper {
           'nombre_comun': item['nombre_comun'] ?? '',
           'nombre_cientifico': cientifico,
           'familia': item['familia'] ?? 'Sin familia',
-          'habitat': item['habitat'] ?? 'Costa Rica',
+          'habitat': item['habitat'] ?? '',
           'descripcion': item['descripcion'] ?? '',
           'imagen_guia_asset': 'assets/images/default_bird.png',
           'desbloqueada': 0,
@@ -154,6 +168,59 @@ class DatabaseHelper {
     });
   }
 
+  Future<void> restaurarLoteAtomico({
+    required Map<String, Especie> nuevasEspeciesPorCientifico,
+    required Map<int, String> rarezasPorEspecieId,
+    required List<ItemAvistamientoRestaurar> items,
+  }) async {
+    final db = await instance.database;
+
+    await db.transaction((txn) async {
+      final idsCreadosPorCientifico = <String, int>{};
+
+      for (final entry in nuevasEspeciesPorCientifico.entries) {
+        final nuevoId = await txn.insert('especies', entry.value.toMap());
+        idsCreadosPorCientifico[entry.key] = nuevoId;
+      }
+
+      for (final entry in rarezasPorEspecieId.entries) {
+        await txn.update(
+          'especies',
+          {'rareza': entry.value},
+          where: 'id = ?',
+          whereArgs: [entry.key],
+        );
+      }
+
+      final especiesADesbloquear = <int>{};
+
+      for (final item in items) {
+        int? especieIdDestino = item.especieExistenteId;
+        if (especieIdDestino == null && item.especieNueva != null) {
+          especieIdDestino = idsCreadosPorCientifico[
+              item.especieNueva!.nombreCientifico.toLowerCase()];
+        }
+        if (especieIdDestino == null) {
+          throw StateError('No se pudo resolver el ID de especie al restaurar.');
+        }
+
+        final mapaAv = item.avistamiento.toMap();
+        mapaAv['especie_id'] = especieIdDestino;
+        await txn.insert('avistamientos', mapaAv);
+        especiesADesbloquear.add(especieIdDestino);
+      }
+
+      for (final idDesbloquear in especiesADesbloquear) {
+        await txn.update(
+          'especies',
+          {'desbloqueada': 1},
+          where: 'id = ?',
+          whereArgs: [idDesbloquear],
+        );
+      }
+    });
+  }
+
   Future<List<Avistamiento>> getAvistamientosPorEspecie(int especieId) async {
     final db = await instance.database;
     final result = await db.query(
@@ -183,9 +250,6 @@ class DatabaseHelper {
   Future<void> establecerFotoPrincipal(
       int avistamientoId, int especieId) async {
     final db = await instance.database;
-    // Al duplicar o reordenar mediante fecha/id, la forma más limpia sin alterar
-    // el esquema es actualizar el registro o agregar columna es_portada.
-    // Usaremos un campo en preferencias o reasignaremos el id más alto:
     final rows = await db.query(
       'avistamientos',
       where: 'id = ?',

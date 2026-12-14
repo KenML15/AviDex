@@ -112,8 +112,8 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminar captura'),
-        content:
-            const Text('¿Seguro que deseas borrar este registro de tu colección?'),
+        content: const Text(
+            '¿Seguro que deseas borrar este registro de tu colección?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -149,12 +149,18 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
     final Color colorRareza = Especie.colorPorRareza(_rarezaActual);
     final int estrellas = Especie.estrellasPorRareza(_rarezaActual);
 
-    final habitatTexto = widget.especie.habitat.trim().isEmpty
-        ? 'Costa Rica (distribución nacional registrada)'
-        : widget.especie.habitat.trim();
-    final descripcionTexto = widget.especie.descripcion.trim().isEmpty
-        ? 'Especie perteneciente a la familia ${widget.especie.familia} registrada en el catálogo ornitológico de Costa Rica.'
-        : widget.especie.descripcion.trim();
+    final habitatRaw = widget.especie.habitat.trim();
+    final bool sinHabitat =
+        habitatRaw.isEmpty || habitatRaw.toLowerCase() == 'costa rica';
+    final habitatTexto = sinHabitat
+        ? 'Hábitat no registrado en el catálogo v1.0'
+        : habitatRaw;
+
+    final descripcionRaw = widget.especie.descripcion.trim();
+    final bool sinDescripcion = descripcionRaw.isEmpty;
+    final descripcionTexto = sinDescripcion
+        ? 'Descripción detallada no disponible para esta especie en el catálogo actual.'
+        : descripcionRaw;
 
     return PopScope(
       canPop: false,
@@ -349,6 +355,7 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
                             Icons.forest_rounded,
                             'Hábitat',
                             habitatTexto,
+                            esDatoFaltante: sinHabitat,
                           ),
                           const SizedBox(height: 12),
                           Text(
@@ -356,6 +363,9 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
                             style: TextStyle(
                               fontSize: 13.5,
                               height: 1.45,
+                              fontStyle: sinDescripcion
+                                  ? FontStyle.italic
+                                  : FontStyle.normal,
                               color: AppTheme.secondaryText(context),
                             ),
                           ),
@@ -425,7 +435,12 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
   }
 
   Widget _buildInfoRow(
-      BuildContext context, IconData icon, String label, String value) {
+    BuildContext context,
+    IconData icon,
+    String label,
+    String value, {
+    bool esDatoFaltante = false,
+  }) {
     return Row(
       children: [
         Icon(
@@ -449,6 +464,7 @@ class _EspecieDetailScreenState extends State<EspecieDetailScreen> {
             value,
             style: TextStyle(
               fontSize: 13,
+              fontStyle: esDatoFaltante ? FontStyle.italic : FontStyle.normal,
               color: AppTheme.secondaryText(context),
             ),
           ),

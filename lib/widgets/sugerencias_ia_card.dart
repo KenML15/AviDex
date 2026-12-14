@@ -55,8 +55,8 @@ class SugerenciasIaCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   esIngles
-                      ? 'Instant AI Identification (Top 3)'
-                      : 'Identificación IA Instantánea (Top 3)',
+                      ? 'AI Visual Suggestions (Top 3)'
+                      : 'Sugerencias visuales IA (Top 3)',
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 13.5,
@@ -108,13 +108,18 @@ class SugerenciasIaCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      (resultado != null && !resultado!.especieBaseEnModelo)
+                      (resultado?.imagenSinDetalle == true)
                           ? (esIngles
-                              ? 'This species is outside the 364-species AI vision model. Your manual selection (${especieSeleccionada.nombreComun}) will be kept.'
-                              : 'Esta especie aún no está cubierta por el modelo visual (364 especies). Se mantendrá tu selección manual (${especieSeleccionada.nombreComun}).')
-                          : (esIngles
-                              ? 'No conclusive AI match found for this photo. Verify manually before saving.'
-                              : 'No se encontró una coincidencia concluyente en esta foto. Verifica manualmente antes de guardar.'),
+                              ? 'Image has too little visual detail or looks synthetic. Please select the species manually.'
+                              : 'La imagen tiene muy poco detalle visual o no parece una fotografía real. Selecciona la especie manualmente.')
+                          : (resultado != null &&
+                                  !resultado!.especieBaseEnModelo)
+                              ? (esIngles
+                                  ? 'This species is outside the 364-species AI vision model. Your manual selection (${especieSeleccionada.nombreComun}) will be kept.'
+                                  : 'Esta especie aún no está cubierta por el modelo visual (364 especies). Se mantendrá tu selección manual (${especieSeleccionada.nombreComun}).')
+                              : (esIngles
+                                  ? 'No conclusive AI match found for this photo. Verify manually before saving.'
+                                  : 'No se encontró una coincidencia concluyente en esta foto. Verifica manualmente antes de guardar.'),
                       style: TextStyle(
                         fontSize: 12,
                         height: 1.35,
@@ -131,8 +136,8 @@ class SugerenciasIaCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   esIngles
-                      ? 'Low visual confidence — please verify the species manually:'
-                      : 'Confianza visual baja — verifica la especie manualmente:',
+                      ? 'Moderate/low visual confidence — confirm the species manually:'
+                      : 'Confianza visual moderada/baja — confirma la especie manualmente:',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -240,6 +245,18 @@ class SugerenciasIaCard extends StatelessWidget {
                 ),
               );
             }),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                esIngles
+                    ? 'Guidance only (364-species model). Backgrounds or non-bird images may trigger false matches.'
+                    : 'Orientativo (modelo de 364 especies). Fondos o imágenes sin aves pueden generar coincidencias erróneas.',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: AppTheme.secondaryText(context),
+                ),
+              ),
+            ),
           ],
         ],
       ),

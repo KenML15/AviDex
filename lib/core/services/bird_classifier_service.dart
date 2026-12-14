@@ -16,24 +16,26 @@ class PrediccionEspecie {
   });
 
   int get porcentaje => (confianza * 100).round().clamp(1, 99);
-  bool get esBajaConfianza => confianza < 0.35;
+  bool get esBajaConfianza => confianza < 0.65;
 }
 
 class ResultadoClasificacion {
   final List<PrediccionEspecie> predicciones;
   final bool modeloDisponible;
   final bool especieBaseEnModelo;
+  final bool imagenSinDetalle;
 
   const ResultadoClasificacion({
     required this.predicciones,
     required this.modeloDisponible,
     required this.especieBaseEnModelo,
+    this.imagenSinDetalle = false,
   });
 
   bool get tieneResultados => predicciones.isNotEmpty;
 }
 
-/// Función aislada para decodificar y redimensionar sin congelar la UI
+/// Función aislada para decodificar, redimensionar y validar detalle visual
 Uint8List? _preprocesarImagenIsolate(Uint8List bytes) {
   final original = img.decodeImage(bytes);
   if (original == null) return null;
@@ -47,14 +49,40 @@ Uint8List? _preprocesarImagenIsolate(Uint8List bytes) {
 
   final buffer = Uint8List(224 * 224 * 3);
   int idx = 0;
+  int sumaGradientes = 0;
+  int muestras = 0;
+
   for (int y = 0; y < 224; y++) {
     for (int x = 0; x < 224; x++) {
       final p = resized.getPixel(x, y);
-      buffer[idx++] = p.r.toInt();
-      buffer[idx++] = p.g.toInt();
-      buffer[idx++] = p.b.toInt();
+      final r = p.r.toInt();
+      final g = p.g.toInt();
+      final b = p.b.toInt();
+      buffer[idx++] = r;
+      buffer[idx++] = g;
+      buffer[idx++] = b;
+
+      if (x > 0 && y > 0) {
+        final left = resized.getPixel(x - 1, y);
+        final top = resized.getPixel(x, y - 1);
+        final diff = (r - left.r.toInt()).abs() +
+            (g - left.g.toInt()).abs() +
+            (b - left.b.toInt()).abs() +
+            (r - top.r.toInt()).abs() +
+            (g - top.g.toInt()).abs() +
+            (b - top.b.toInt()).abs();
+        sumaGradientes += diff;
+        muestras++;
+      }
     }
   }
+
+  // Descarta imágenes sintéticas, bloques planos o capturas sin textura real
+  final promedioGradiente = muestras > 0 ? sumaGradientes / muestras : 0.0;
+  if (promedioGradiente < 14.0) {
+    return Uint8List(0);
+  }
+
   return buffer;
 }
 
@@ -66,7 +94,7 @@ class BirdClassifierService {
 
   static const String _modelAsset = 'assets/ml/bird_classifier.tflite';
   static const String _labelsAsset = 'assets/ml/labels.txt';
-  static const double _umbralMinimoCandidato = 0.05;
+  static const double _umbralMinimoCandidato = 0.18;
 
   static Future<bool> inicializar() async {
     if (_interpreter != null && _etiquetas.isNotEmpty) return true;
@@ -129,6 +157,15 @@ class BirdClassifierService {
           predicciones: const [],
           modeloDisponible: true,
           especieBaseEnModelo: soportaBase,
+        );
+      }
+
+      if (rgbBytes.isEmpty) {
+        return ResultadoClasificacion(
+          predicciones: const [],
+          modeloDisponible: true,
+          especieBaseEnModelo: soportaBase,
+          imagenSinDetalle: true,
         );
       }
 

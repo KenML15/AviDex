@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:archive/archive_io.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
@@ -60,6 +61,7 @@ class BackupService {
 
         for (final av in avistamientos) {
           String nombreArchivoFoto = '';
+          String firmaFoto = '';
           final archivoOriginal = File(av.rutaFotoLocal);
 
           if (av.rutaFotoLocal.isNotEmpty && await archivoOriginal.exists()) {
@@ -69,6 +71,7 @@ class BackupService {
             await archivoOriginal.copy(
               p.join(carpetaFotos.path, nombreArchivoFoto),
             );
+            firmaFoto = await _firmaArchivo(archivoOriginal);
           }
 
           avistamientosJson.add({
@@ -83,6 +86,7 @@ class BackupService {
             'iso': av.iso,
             'notas': av.notas,
             'archivo_foto': nombreArchivoFoto,
+            'firma_foto': firmaFoto,
           });
 
           csvBuffer.writeln([
@@ -258,20 +262,32 @@ class BackupService {
         final existentes =
             await DatabaseHelper.instance.getAvistamientosPorEspecie(esp.id!);
         for (final av in existentes) {
+          final firmaLocal = av.rutaFotoLocal.isNotEmpty
+              ? await _firmaArchivo(File(av.rutaFotoLocal))
+              : '';
           huellasExistentes.add(
             _huellaAvistamiento(
-              especieId: esp.id!,
+              especieKey: esp.nombreCientifico.toLowerCase(),
               fecha: av.fechaCaptura,
               lugar: av.lugar,
               lat: av.latitud,
               lng: av.longitud,
               notas: av.notas,
+              firmaFoto: firmaLocal,
+              camara: av.camaraModelo,
+              focal: av.distanciaFocal,
+              apertura: av.apertura,
+              velocidad: av.velocidad,
+              iso: av.iso,
             ),
           );
         }
       }
 
-      int restaurados = 0;
+      final nuevasEspecies = <String, Especie>{};
+      final rarezasActualizar = <int, String>{};
+      final itemsParaInsertar = <ItemAvistamientoRestaurar>[];
+
       int omitidosDuplicados = 0;
       int sinFoto = 0;
 
@@ -281,29 +297,28 @@ class BackupService {
         if (cientificoRaw is! String || cientificoRaw.trim().isEmpty) continue;
 
         final cientifico = cientificoRaw.trim();
+        final cientificoKey = cientifico.toLowerCase();
         final rareza = (item['rareza'] as String?) ?? 'Común';
-        Especie? especieDb = mapaPorCientifico[cientifico.toLowerCase()];
+        final especieDb = mapaPorCientifico[cientificoKey];
 
+        Especie? especieNueva;
         if (especieDb == null) {
-          final nueva = Especie(
-            numeroCatalogo: item['numero_catalogo']?.toString() ?? '000',
-            nombreComun: item['nombre_comun']?.toString() ?? cientifico,
-            nombreCientifico: cientifico,
-            familia: item['familia']?.toString() ?? 'Sin familia',
-            habitat: item['habitat']?.toString() ?? 'Costa Rica',
-            descripcion: item['descripcion']?.toString() ?? '',
-            imagenGuiaAsset: 'assets/images/default_bird.png',
-            rareza: rareza,
+          especieNueva = nuevasEspecies.putIfAbsent(
+            cientificoKey,
+            () => Especie(
+              numeroCatalogo: item['numero_catalogo']?.toString() ?? '000',
+              nombreComun: item['nombre_comun']?.toString() ?? cientifico,
+              nombreCientifico: cientifico,
+              familia: item['familia']?.toString() ?? 'Sin familia',
+              habitat: item['habitat']?.toString() ?? '',
+              descripcion: item['descripcion']?.toString() ?? '',
+              imagenGuiaAsset: 'assets/images/default_bird.png',
+              rareza: rareza,
+            ),
           );
-          final nuevoId = await DatabaseHelper.instance.insertEspecie(nueva);
-          especieDb = nueva.copyWith(id: nuevoId);
-          mapaPorCientifico[cientifico.toLowerCase()] = especieDb;
         } else if (especieDb.id != null) {
-          await DatabaseHelper.instance
-              .actualizarRarezaEspecie(especieDb.id!, rareza);
+          rarezasActualizar[especieDb.id!] = rareza;
         }
-
-        if (especieDb.id == null) continue;
 
         final List<dynamic> listaAv =
             item['avistamientos'] is List ? item['avistamientos'] : const [];
@@ -316,24 +331,42 @@ class BackupService {
           final latitud = (avItem['latitud'] as num?)?.toDouble();
           final longitud = (avItem['longitud'] as num?)?.toDouble();
           final notas = avItem['notas']?.toString();
+          final camara = avItem['camara_modelo']?.toString();
+          final focal = avItem['distancia_focal']?.toString();
+          final apertura = avItem['apertura']?.toString();
+          final velocidad = avItem['velocidad']?.toString();
+          final iso = avItem['iso']?.toString();
+
+          final nombreFoto = avItem['archivo_foto']?.toString() ?? '';
+          final fotoTemp =
+              nombreFoto.isNotEmpty ? fotosExtraidas[nombreFoto] : null;
+
+          String firmaFoto = avItem['firma_foto']?.toString() ?? '';
+          if (firmaFoto.isEmpty &&
+              fotoTemp != null &&
+              await fotoTemp.exists()) {
+            firmaFoto = await _firmaArchivo(fotoTemp);
+          }
 
           final huella = _huellaAvistamiento(
-            especieId: especieDb.id!,
+            especieKey: cientificoKey,
             fecha: fechaCaptura,
             lugar: lugar,
             lat: latitud,
             lng: longitud,
             notas: notas,
+            firmaFoto: firmaFoto,
+            camara: camara,
+            focal: focal,
+            apertura: apertura,
+            velocidad: velocidad,
+            iso: iso,
           );
 
           if (huellasExistentes.contains(huella)) {
             omitidosDuplicados++;
             continue;
           }
-
-          final nombreFoto = avItem['archivo_foto']?.toString() ?? '';
-          final fotoTemp =
-              nombreFoto.isNotEmpty ? fotosExtraidas[nombreFoto] : null;
 
           String rutaDestinoFinal = '';
           if (fotoTemp != null && await fotoTemp.exists()) {
@@ -347,28 +380,44 @@ class BackupService {
           }
 
           final avistamiento = Avistamiento(
-            especieId: especieDb.id!,
+            especieId: especieDb?.id ?? 0,
             rutaFotoLocal: rutaDestinoFinal,
             fechaCaptura: fechaCaptura,
             lugar: lugar,
             latitud: latitud,
             longitud: longitud,
-            camaraModelo: avItem['camara_modelo']?.toString(),
-            apertura: avItem['apertura']?.toString(),
-            velocidad: avItem['velocidad']?.toString(),
-            iso: avItem['iso']?.toString(),
-            distanciaFocal: avItem['distancia_focal']?.toString(),
+            camaraModelo: camara,
+            apertura: apertura,
+            velocidad: velocidad,
+            iso: iso,
+            distanciaFocal: focal,
             notas: notas,
           );
 
-          await DatabaseHelper.instance.registrarAvistamiento(avistamiento);
+          itemsParaInsertar.add(
+            ItemAvistamientoRestaurar(
+              especieNueva: especieNueva,
+              especieExistenteId: especieDb?.id,
+              avistamiento: avistamiento,
+            ),
+          );
+
           huellasExistentes.add(huella);
-          restaurados++;
         }
       }
 
+      if (nuevasEspecies.isNotEmpty ||
+          rarezasActualizar.isNotEmpty ||
+          itemsParaInsertar.isNotEmpty) {
+        await DatabaseHelper.instance.restaurarLoteAtomico(
+          nuevasEspeciesPorCientifico: nuevasEspecies,
+          rarezasPorEspecieId: rarezasActualizar,
+          items: itemsParaInsertar,
+        );
+      }
+
       return ResultadoImportacion(
-        restaurados: restaurados,
+        restaurados: itemsParaInsertar.length,
         omitidosDuplicados: omitidosDuplicados,
         sinFoto: sinFoto,
       );
@@ -386,17 +435,56 @@ class BackupService {
     }
   }
 
+  /// Firma determinista sobre tamaño + contenido completo del archivo (FNV-1a 64-bit doble)
+  static Future<String> _firmaArchivo(File file) async {
+    if (!await file.exists()) return '';
+    final Uint8List bytes = await file.readAsBytes();
+    if (bytes.isEmpty) return '';
+
+    int h1 = 0xcbf29ce484222325;
+    int h2 = 0x100000001b3;
+    const int prime1 = 0x100000001b3;
+    const int prime2 = 0x9e3779b97f4a7c15;
+
+    for (int i = 0; i < bytes.length; i++) {
+      final b = bytes[i];
+      h1 ^= b;
+      h1 = (h1 * prime1) & 0x7fffffffffffffff;
+      h2 ^= (b + (i & 0xff));
+      h2 = (h2 * prime2) & 0x7fffffffffffffff;
+    }
+
+    return '${bytes.length}_${h1.toRadixString(16)}_${h2.toRadixString(16)}';
+  }
+
   static String _huellaAvistamiento({
-    required int especieId,
+    required String especieKey,
     required String fecha,
     required String lugar,
     double? lat,
     double? lng,
     String? notas,
+    required String firmaFoto,
+    String? camara,
+    String? focal,
+    String? apertura,
+    String? velocidad,
+    String? iso,
   }) {
+    if (firmaFoto.isNotEmpty) {
+      return '$especieKey|foto:$firmaFoto|${fecha.trim()}';
+    }
     final latKey = lat != null ? lat.toStringAsFixed(5) : '';
     final lngKey = lng != null ? lng.toStringAsFixed(5) : '';
-    return '$especieId|${fecha.trim()}|${lugar.trim().toLowerCase()}|$latKey|$lngKey|${(notas ?? '').trim()}';
+    final exifKey = [
+      camara ?? '',
+      focal ?? '',
+      apertura ?? '',
+      velocidad ?? '',
+      iso ?? '',
+    ].map((e) => e.trim().toLowerCase()).join(':');
+
+    return '$especieKey|${fecha.trim()}|${lugar.trim().toLowerCase()}|$latKey|$lngKey|${(notas ?? '').trim()}|$exifKey';
   }
 
   static String _csvEscape(String value) {
