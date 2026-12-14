@@ -188,10 +188,13 @@ void main() {
     expect(especiesDespues.length, totalAntes);
   });
 
-  test('5. Firma real del archivo prevalece sobre firma_foto alterada en JSON', () async {
+  test('5. Firma real del archivo prevalece aunque el JSON declare la firma de la primera foto', () async {
+    final bytesFoto1 = [1, 2, 3, 4];
+    final bytesFoto2 = [9, 8, 7, 6, 5];
+
     final zip1 = crearZipRespaldo(
       nombreZip: 'foto_original.zip',
-      fotos: {'foto.jpg': [1, 2, 3, 4]},
+      fotos: {'foto.jpg': bytesFoto1},
       especiesJson: [
         {
           'numero_catalogo': '001',
@@ -204,29 +207,6 @@ void main() {
               'fecha_captura': '2026-12-10',
               'lugar': 'Cachí, Cartago',
               'archivo_foto': 'foto.jpg',
-              'firma_foto': 'firma_falsa_compartida',
-            }
-          ],
-        }
-      ],
-    );
-
-    final zip2 = crearZipRespaldo(
-      nombreZip: 'foto_distinta_misma_firma_json.zip',
-      fotos: {'foto.jpg': [9, 8, 7, 6, 5]},
-      especiesJson: [
-        {
-          'numero_catalogo': '001',
-          'nombre_comun': 'Yigüirro',
-          'nombre_cientifico': 'Turdus grayi',
-          'familia': 'Turdidae',
-          'rareza': 'Común',
-          'avistamientos': [
-            {
-              'fecha_captura': '2026-12-10',
-              'lugar': 'Cachí, Cartago',
-              'archivo_foto': 'foto.jpg',
-              'firma_foto': 'firma_falsa_compartida',
             }
           ],
         }
@@ -234,8 +214,39 @@ void main() {
     );
 
     final r1 = await BackupService.importarDesdeArchivoZip(zip1);
-    final r2 = await BackupService.importarDesdeArchivoZip(zip2);
     expect(r1.restaurados, 1);
+
+    // Obtenemos la huella real de la foto 1 guardada en disco
+    final tempFoto1 = File(p.join(sandboxDir.path, 'ref_foto1.jpg'))
+      ..writeAsBytesSync(bytesFoto1);
+    final huellaRealFoto1 = await BackupService.firmaArchivo(tempFoto1);
+    expect(huellaRealFoto1, isNotEmpty);
+
+    // zip2 declara en el JSON exactamente huellaRealFoto1, pero contiene bytesFoto2
+    final zip2 = crearZipRespaldo(
+      nombreZip: 'foto_distinta_con_firma_de_foto1.zip',
+      fotos: {'foto.jpg': bytesFoto2},
+      especiesJson: [
+        {
+          'numero_catalogo': '001',
+          'nombre_comun': 'Yigüirro',
+          'nombre_cientifico': 'Turdus grayi',
+          'familia': 'Turdidae',
+          'rareza': 'Común',
+          'avistamientos': [
+            {
+              'fecha_captura': '2026-12-10',
+              'lugar': 'Cachí, Cartago',
+              'archivo_foto': 'foto.jpg',
+              'firma_foto': huellaRealFoto1,
+            }
+          ],
+        }
+      ],
+    );
+
+    final r2 = await BackupService.importarDesdeArchivoZip(zip2);
     expect(r2.restaurados, 1);
+    expect(r2.omitidosDuplicados, 0);
   });
 }

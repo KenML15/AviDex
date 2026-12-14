@@ -71,7 +71,7 @@ class BackupService {
             await archivoOriginal.copy(
               p.join(carpetaFotos.path, nombreArchivoFoto),
             );
-            firmaFoto = await _firmaArchivo(archivoOriginal);
+            firmaFoto = await firmaArchivo(archivoOriginal);
           }
 
           avistamientosJson.add({
@@ -268,7 +268,7 @@ class BackupService {
             await DatabaseHelper.instance.getAvistamientosPorEspecie(esp.id!);
         for (final av in existentes) {
           final firmaLocal = av.rutaFotoLocal.isNotEmpty
-              ? await _firmaArchivo(File(av.rutaFotoLocal))
+              ? await firmaArchivo(File(av.rutaFotoLocal))
               : '';
           huellasExistentes.add(
             _huellaAvistamiento(
@@ -350,7 +350,7 @@ class BackupService {
           // solo usa firma_foto del JSON como respaldo cuando no hay archivo físico.
           String firmaFoto = '';
           if (fotoTemp != null && await fotoTemp.exists()) {
-            firmaFoto = await _firmaArchivo(fotoTemp);
+            firmaFoto = await firmaArchivo(fotoTemp);
           } else {
             firmaFoto = avItem['firma_foto']?.toString() ?? '';
           }
@@ -443,7 +443,7 @@ class BackupService {
   }
 
   /// Firma determinista sobre tamaño + contenido completo del archivo (FNV-1a 64-bit doble)
-  static Future<String> _firmaArchivo(File file) async {
+  static Future<String> firmaArchivo(File file) async {
     if (!await file.exists()) return '';
     final Uint8List bytes = await file.readAsBytes();
     if (bytes.isEmpty) return '';
